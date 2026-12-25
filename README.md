@@ -8,7 +8,7 @@ Social is a social super-app prototype built by Wayne Karimazondo in Warsaw, Pol
 
 | Home | Reels | Live | Profile |
 | --- | --- | --- | --- |
-| <img src="screenshots/home.png" width="200"> | <img src="screenshots/reels.png" width="200"> | <img src="screenshots/live.png" width="200"> | <img src="screenshots/profile.png" width="200"> |
+| <img src="home.png" width="200"> | <img src="reels.png" width="200"> | <img src="live.png" width="200"> | <img src="profile.png" width="200"> |
 
 ## Why Social
 
