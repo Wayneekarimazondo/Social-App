@@ -1,0 +1,1789 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#000000"><link rel="apple-touch-icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Social"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Social</title><style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial}body{margin:0;background:#fff;color:#111}
+.wrap{max-width:520px;margin:0 auto;padding:20px 18px 110px}.logo{width:150px;height:150px;background:#000;border-radius:34px;margin:34px auto 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff}.logo b{font-size:76px;line-height:.85}.logo span{font-size:30px;font-weight:800}.logo i{color:#ff6a00;font-style:normal}
+h1{text-align:center}label{font-weight:700;display:block;margin:14px 0 6px}input,textarea{width:100%;padding:15px;border:1.5px solid #ddd;border-radius:14px;font-size:16px}button{width:100%;padding:16px;border:0;border-radius:14px;background:#ff6a00;color:#fff;font-size:17px;font-weight:800;margin-top:18px;cursor:pointer}.ghost{background:#111}.link{background:none;color:#ff6a00;padding:8px}.msg{min-height:22px;text-align:center;color:#c00;font-weight:700}.ok{color:#087f23}
+.top{display:flex;align-items:center;justify-content:space-between}.smallogo{background:#000;color:#fff;border-radius:18px;padding:8px 16px;text-align:center;font-weight:900}.smallogo b{font-size:30px;display:block;line-height:.9}
+.card{border:1px solid #eee;border-radius:20px;padding:16px;margin:16px 0;box-shadow:0 4px 20px #0001}.user{font-weight:900}.muted{color:#666}.pill{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(500px,94vw);background:#000;color:#fff;border-radius:999px;display:flex;justify-content:space-around;padding:10px 6px;z-index:5}.pill button{background:none;margin:0;padding:4px;font-size:12px;width:auto}.pill .active{color:#ff6a00}.hidden{display:none}.del{background:#111;padding:9px;font-size:13px;width:auto}
+</style></head><body><div class="wrap">
+<section id="auth"><div class="logo"><b>S</b><span>S<i>o</i>cial</span></div><h1 id="authTitle">Log in to Social</h1><p class="msg" id="msg"></p>
+<div id="signupFields" class="hidden"><label>Full name</label><input id="name" autocomplete="name"><label>Username</label><input id="username" autocomplete="username"></div>
+<label>Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+<label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your password">
+<button id="authBtn" onclick="auth()">Log in</button><button class="link" onclick="forgot()">Forgot password?</button>
+<button class="link" id="switchBtn" onclick="toggleMode()">New to Social? Sign up</button></section>
+
+<section id="app" class="hidden"><div class="top"><div>🔔</div><div class="smallogo"><b>S</b>Social</div><div>＋</div></div>
+<div id="home"><h2>Home</h2><div class="card"><b>Create post</b><textarea id="caption" rows="3" placeholder="What's happening?"></textarea><button onclick="createPost()">Post</button><p class="msg" id="postMsg"></p></div><div id="feed"></div></div>
+<div id="profile" class="hidden"><h2>Profile</h2><div class="card"><div class="user" id="pName"></div><div class="muted" id="pUser"></div><p id="pBio"></p><p class="muted" id="pEmail"></p><button class="ghost" onclick="logout()">Sign out</button></div><h3>Your posts</h3><div id="myPosts"></div></div>
+<nav class="pill"><button id="tabHome" class="active" onclick="showTab('home')">🏠<br>Home</button><button onclick="soon('Reels')">🎬<br>Reels</button><button onclick="soon('Live')">📡<br>Live</button><button onclick="soon('AI')">✨<br>AI</button><button onclick="soon('Apps')">▦<br>Apps</button><button id="tabProfile" onclick="showTab('profile')">👤<br>Profile</button></nav></section>
+</div><script>
+const URL_="https://gqpjcxjkatzqowkanyhj.supabase.co";
+const KEY="sb_publishable_qXV4QnslFH_pZCGAAlmkhw_9JJi7ojT";
+let mode="login",session=JSON.parse(localStorage.getItem("social_session")||"null"),me=null,profiles={};
+const $=id=>document.getElementById(id);
+function headers(auth){let h={apikey:KEY,"Content-Type":"application/json"};if(auth&&session)h.Authorization="Bearer "+session.access_token;return h}
+async function api(path,opt={}){let r=await fetch(URL_+path,opt);let t=await r.text();let d=t?JSON.parse(t):{};if(!r.ok)throw new Error(d.msg||d.message||d.error_description||"Something went wrong");return d}
+function toggleMode(){mode=mode==="login"?"signup":"login";$("signupFields").classList.toggle("hidden",mode==="login");$("authTitle").textContent=mode==="login"?"Log in to Social":"Create your account";$("authBtn").textContent=mode==="login"?"Log in":"Create account";$("switchBtn").textContent=mode==="login"?"New to Social? Sign up":"Already have an account? Log in";$("msg").textContent=""}
+async function auth(){try{$("msg").textContent="Please wait...";let email=$("email").value.trim(),password=$("password").value;if(password.length<8)throw new Error("Password must be 8+ characters");
+if(mode==="signup"){await api("/auth/v1/signup",{method:"POST",headers:headers(),body:JSON.stringify({email,password,data:{full_name:$("name").value.trim(),username:$("username").value.trim()}})})}
+session=await api("/auth/v1/token?grant_type=password",{method:"POST",headers:headers(),body:JSON.stringify({email,password})});
+localStorage.setItem("social_session",JSON.stringify(session));await start()}catch(e){$("msg").textContent=e.message}}
+async function forgot(){try{await api("/auth/v1/recover",{method:"POST",headers:headers(),body:JSON.stringify({email:$("email").value.trim()})});$("msg").className="msg ok";$("msg").textContent="Check your email to reset password"}catch(e){$("msg").textContent=e.message}}
+async function start(){if(!session)return;try{me=await api("/auth/v1/user",{headers:headers(true)});$("auth").classList.add("hidden");$("app").classList.remove("hidden");await load()}catch(e){localStorage.removeItem("social_session");session=null}}
+async function load(){let ps=await api("/rest/v1/profiles?select=*",{headers:headers(true)});profiles={};ps.forEach(p=>profiles[p.id]=p);let mine=profiles[me.id]||{};
+$("pName").textContent=mine.full_name||me.user_metadata?.full_name||"Social user";$("pUser").textContent="@"+(mine.username||me.user_metadata?.username||"user");$("pBio").textContent=mine.bio||"";$("pEmail").textContent=me.email;
+let posts=await api("/rest/v1/posts?select=*&order=created_at.desc",{headers:headers(true)});
+let html=posts.length?posts.map(p=>card(p)).join(""):"<div class=card>No posts yet. Make the first one.</div>";$("feed").innerHTML=html;
+let my=posts.filter(p=>p.user_id===me.id);$("myPosts").innerHTML=my.length?my.map(p=>card(p,true)).join(""):"<div class=card>No posts yet.</div>"}
+function esc(s){return (s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function card(p,del){let u=profiles[p.user_id]||{};return `<div class="card"><div class="user">${esc(u.full_name||"Social user")} <span class="muted">@${esc(u.username||"user")}</span></div><p>${esc(p.caption)}</p><div class="muted">${new Date(p.created_at).toLocaleString()}</div>${del?`<button class="del" onclick="delPost('${p.id}')">Delete</button>`:""}</div>`}
+async function createPost(){try{let caption=$("caption").value.trim();if(!caption)throw new Error("Write something first");await api("/rest/v1/posts",{method:"POST",headers:{...headers(true),Prefer:"return=representation"},body:JSON.stringify({user_id:me.id,caption})});$("caption").value="";$("postMsg").textContent="";await load()}catch(e){$("postMsg").textContent=e.message}}
+async function delPost(id){await api("/rest/v1/posts?id=eq."+id,{method:"DELETE",headers:headers(true)});await load()}
+async function logout(){try{await api("/auth/v1/logout",{method:"POST",headers:headers(true)})}catch(e){}localStorage.removeItem("social_session");location.reload()}
+function showTab(t){$("home").classList.toggle("hidden",t!=="home");$("profile").classList.toggle("hidden",t!=="profile");$("tabHome").classList.toggle("active",t==="home");$("tabProfile").classList.toggle("active",t==="profile")}
+function soon(n){alert(n+" is coming next in real Social. Home, login, profile and posts are real now.")}
+start();
+</script>
+
+<style>.pill{width:min(680px,98vw);overflow-x:auto;justify-content:flex-start}.pill button{min-width:52px;font-size:10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.appcard{border:1px solid #eee;border-radius:18px;padding:16px;text-align:center;font-weight:800}.appcard a{color:#ff6a00}</style>
+<script>
+const AIS=[["ChatGPT", "OpenAI", "Chat / Write / Code", 4.9, "https://chatgpt.com"], ["Claude", "Anthropic", "Chat / Write / Code", 4.9, "https://claude.ai"], ["Gemini", "Google", "Chat / Search / Create", 4.8, "https://gemini.google.com"], ["Grok", "xAI", "Chat / X / Images", 4.8, "https://grok.com"], ["Perplexity", "Perplexity", "AI Search", 4.8, "https://www.perplexity.ai"], ["DeepSeek", "DeepSeek", "Chat / Code", 4.7, "https://chat.deepseek.com"], ["Meta AI", "Meta", "Chat / Images", 4.7, "https://www.meta.ai"], ["Microsoft Copilot", "Microsoft", "Chat / Office", 4.7, "https://copilot.microsoft.com"], ["Midjourney", "Midjourney", "Images", 4.7, "https://www.midjourney.com"], ["Runway", "Runway", "Video", 4.6, "https://runwayml.com"], ["ElevenLabs", "ElevenLabs", "Voice / Audio", 4.6, "https://elevenlabs.io"], ["Suno", "Suno", "Music", 4.6, "https://suno.com"], ["Leonardo AI", "Leonardo", "Images / Design", 4.5, "https://leonardo.ai"], ["Poe", "Quora", "Many AIs in one", 4.5, "https://poe.com"], ["Character.AI", "Character.AI", "Characters / Chat", 4.5, "https://character.ai"], ["Hugging Face", "Hugging Face", "Models / Open AI", 4.5, "https://huggingface.co"], ["Mistral Le Chat", "Mistral", "Chat / Code", 4.4, "https://chat.mistral.ai"], ["Qwen", "Alibaba", "Chat / Code", 4.4, "https://chat.qwen.ai"], ["Kimi", "Moonshot", "Chat / Long docs", 4.4, "https://www.kimi.com"], ["Pi", "Inflection", "Personal AI", 4.3, "https://pi.ai"], ["Stable Diffusion", "Stability AI", "Images", 4.3, "https://stability.ai"], ["Udio", "Udio", "Music", 4.3, "https://www.udio.com"], ["Luma Dream Machine", "Luma", "Video", 4.2, "https://lumalabs.ai/dream-machine"], ["Pika", "Pika", "Video", 4.2, "https://pika.art"], ["Ideogram", "Ideogram", "Images / Text in images", 4.2, "https://ideogram.ai"], ["NotebookLM", "Google", "Study / Docs", 4.2, "https://notebooklm.google.com"], ["Cursor", "Cursor", "Coding", 4.2, "https://cursor.com"], ["Replit AI", "Replit", "Coding / Apps", 4.1, "https://replit.com"]];
+(function(){
+const nav=document.querySelector('.pill');
+const defs=[['explore','🧭','Explore'],['watch','▶️','Watch'],['music','🎵','Music'],['shop','🛍️','Shop'],['wallet','👛','Wallet'],['games','🎮','Games']];
+defs.forEach(d=>{let b=document.createElement('button');b.innerHTML=d[1]+'<br>'+d[2];b.onclick=()=>showPage(d[0]);nav.appendChild(b)});
+const order=['Home','Reels','Explore','Watch','Live','Music','Shop','Wallet','Games','AI','Apps','Profile'];
+order.forEach(n=>{let b=[...nav.querySelectorAll('button')].find(x=>x.textContent.includes(n));if(b)nav.appendChild(b)});
+let page=document.createElement('div');page.id='extraPage';page.className='hidden';document.getElementById('app').insertBefore(page,nav);
+window.showPage=function(id){document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');page.classList.remove('hidden');
+const pages={explore:'<h2>Explore</h2><div class="card">People and posts discovery coming next.</div>',watch:'<h2>Watch</h2><div class="card">Long videos coming next.</div>',reels:'<h2>Reels</h2><div class="card">Fullscreen reels coming next.</div>',live:'<h2>Live</h2><div class="card"><b style="color:#ff6a00">● LIVE</b><br>Live rooms up to 40 people coming next.</div>',music:'<h2>Music</h2><div class="grid"><div class="appcard">Spotify<br><a target="_blank" href="https://open.spotify.com">Open</a></div><div class="appcard">YouTube Music<br><a target="_blank" href="https://music.youtube.com">Open</a></div></div>',shop:'<h2>Shop</h2><div class="card">Listings coming next. No real payments yet.</div>',wallet:'<h2>Wallet</h2><div class="card"><b>Demo only</b><br>Balance 0.00<br><span class="muted">Real money needs licences and partners.</span></div>',games:'<h2>Games</h2><div class="grid"><div class="appcard">🎱 8 Ball Pool</div><div class="appcard">🏎️ Racing</div><div class="appcard">⚽ Football</div><div class="appcard">♟️ Chess</div></div>'};
+if(id==='ai'){page.innerHTML='<h2>AI</h2><p class="muted">All AI in one place, most rated first. Tap Open to use it.</p><input id="aiSearch" placeholder="Search AI: video, music, code, chat..."><div id="aiList" style="margin-top:14px"></div><div class="card"><b>Social AI</b><div id="aiBox" style="margin:10px 0">Ask for a caption or reel idea.</div><textarea id="aiQ" rows="3" placeholder="Write a caption for my post"></textarea><button onclick="aiReply()">Ask Social AI</button></div>';
+const render=q=>{q=q.toLowerCase();document.getElementById('aiList').innerHTML=AIS.filter(a=>a.join(' ').toLowerCase().includes(q)).map(a=>'<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><b>#'+(AIS.indexOf(a)+1)+' '+a[0]+'</b> <span style="color:#ff6a00;font-weight:900">★ '+a[3].toFixed(1)+'</span><br><span class="muted">'+a[1]+' • '+a[2]+'</span></div><a target="_blank" href="'+a[4]+'" style="background:#ff6a00;color:#fff;padding:11px 16px;border-radius:12px;text-decoration:none;font-weight:800">Open</a></div>').join('')};
+render('');document.getElementById('aiSearch').oninput=e=>render(e.target.value)}
+else if(id==='apps'){let apps=[['Instagram','https://instagram.com'],['TikTok','https://tiktok.com'],['WhatsApp','https://web.whatsapp.com'],['YouTube','https://youtube.com'],['Facebook','https://facebook.com'],['X','https://x.com'],['Spotify','https://open.spotify.com'],['Netflix','https://netflix.com']];page.innerHTML='<h2>Apps</h2><p class="muted">Super App hub. One tap opens your other apps.</p><div class="grid">'+apps.map(a=>'<div class="appcard">'+a[0]+'<br><a target="_blank" href="'+a[1]+'">Open</a></div>').join('')+'</div>'}
+else page.innerHTML=pages[id]||'';window.scrollTo(0,0)};
+[...nav.querySelectorAll('button')].forEach(b=>{let t=b.textContent;if(t.includes('AI'))b.onclick=()=>showPage('ai');if(t.includes('Apps'))b.onclick=()=>showPage('apps');if(t.includes('Reels'))b.onclick=()=>showPage('reels');if(t.includes('Live'))b.onclick=()=>showPage('live')});
+const oldShow=showTab;window.showTab=function(t){page.classList.add('hidden');oldShow(t)};
+window.aiReply=function(){let q=document.getElementById('aiQ').value;document.getElementById('aiBox').textContent=q.toLowerCase().includes('caption')?'Caption: First real post on Social. Building in public. 🔥':'Social AI: '+q+' — post it on Home and see who reacts.'};
+// uploads
+let ta=document.getElementById('caption');let label=document.createElement('label');label.textContent='Upload photo, video, music or file';let file=document.createElement('input');file.type='file';file.id='uploadFile';file.accept='image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip';ta.after(label);label.after(file);
+window.card=function(p,del){let u=profiles[p.user_id]||{},m='',url=p.image_url||'',type=p.media_type||'';
+if(url&&type.startsWith('image'))m='<img src="'+url+'" style="width:100%;border-radius:16px;margin:10px 0">';
+else if(url&&type.startsWith('video'))m='<video src="'+url+'" controls playsinline style="width:100%;border-radius:16px;margin:10px 0"></video>';
+else if(url&&type.startsWith('audio'))m='<audio src="'+url+'" controls style="width:100%;margin:10px 0"></audio>';
+else if(url)m='<p><a target="_blank" href="'+url+'" style="color:#ff6a00;font-weight:800">Open file: '+esc(p.file_name||'file')+'</a></p>';
+return '<div class="card"><div class="user">'+esc(u.full_name||'Social user')+' <span class="muted">@'+esc(u.username||'user')+'</span></div><p>'+esc(p.caption)+'</p>'+m+'<div class="muted">'+new Date(p.created_at).toLocaleString()+'</div>'+(del?'<button class="del" onclick="delPost(\''+p.id+'\')">Delete</button>':'')+'</div>'};
+window.createPost=async function(){try{let caption=ta.value.trim(),f=file.files[0];if(!caption&&!f)throw new Error('Write something or choose a file');let image_url=null,media_type=null,file_name=null;
+if(f){if(f.size>50*1024*1024)throw new Error('Max 50MB for now');document.getElementById('postMsg').textContent='Uploading '+f.name+'...';let path=me.id+'/'+Date.now()+'-'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');let r=await fetch(URL_+'/storage/v1/object/uploads/'+path,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':f.type||'application/octet-stream'},body:f});if(!r.ok){let d=await r.json().catch(()=>({}));throw new Error(d.message||d.error||'Upload failed')}image_url=URL_+'/storage/v1/object/public/uploads/'+path;media_type=f.type||'file';file_name=f.name}
+await api('/rest/v1/posts',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({user_id:me.id,caption,image_url,media_type,file_name})});ta.value='';file.value='';document.getElementById('postMsg').textContent='';await load()}catch(e){document.getElementById('postMsg').textContent=e.message}};
+})();
+</script>
+
+<script>
+// v8 stories live apps shop
+(function(){
+const APPS=[["Instagram", "Social", "https://instagram.com"], ["TikTok", "Social", "https://tiktok.com"], ["WhatsApp", "Messaging", "https://web.whatsapp.com"], ["YouTube", "Video", "https://youtube.com"], ["Facebook", "Social", "https://facebook.com"], ["X", "Social", "https://x.com"], ["Snapchat", "Social", "https://snapchat.com"], ["Telegram", "Messaging", "https://web.telegram.org"], ["Messenger", "Messaging", "https://messenger.com"], ["Discord", "Community", "https://discord.com/app"], ["Reddit", "Community", "https://reddit.com"], ["Pinterest", "Social", "https://pinterest.com"], ["LinkedIn", "Work", "https://linkedin.com"], ["Spotify", "Music", "https://open.spotify.com"], ["Apple Music", "Music", "https://music.apple.com"], ["SoundCloud", "Music", "https://soundcloud.com"], ["Netflix", "Video", "https://netflix.com"], ["Disney+", "Video", "https://disneyplus.com"], ["Prime Video", "Video", "https://primevideo.com"], ["Twitch", "Live", "https://twitch.tv"], ["Kick", "Live", "https://kick.com"], ["Gmail", "Mail", "https://mail.google.com"], ["Google Maps", "Travel", "https://maps.google.com"], ["Uber", "Travel", "https://uber.com"], ["Bolt", "Travel", "https://bolt.eu"], ["Airbnb", "Travel", "https://airbnb.com"], ["Booking.com", "Travel", "https://booking.com"], ["Amazon", "Shopping", "https://amazon.com"], ["Allegro", "Shopping", "https://allegro.pl"], ["Temu", "Shopping", "https://temu.com"], ["AliExpress", "Shopping", "https://aliexpress.com"], ["eBay", "Shopping", "https://ebay.com"], ["Vinted", "Shopping", "https://vinted.com"], ["OLX", "Shopping", "https://olx.pl"], ["PayPal", "Money", "https://paypal.com"], ["Revolut", "Money", "https://revolut.com"], ["Binance", "Crypto", "https://binance.com"], ["Coinbase", "Crypto", "https://coinbase.com"], ["Steam", "Games", "https://store.steampowered.com"], ["PlayStation", "Games", "https://playstation.com"], ["Xbox", "Games", "https://xbox.com"], ["Epic Games", "Games", "https://store.epicgames.com"], ["Roblox", "Games", "https://roblox.com"], ["Fortnite", "Games", "https://fortnite.com"], ["ChatGPT", "AI", "https://chatgpt.com"], ["Canva", "Create", "https://canva.com"], ["CapCut", "Create", "https://capcut.com"], ["Notion", "Work", "https://notion.so"], ["Google Drive", "Files", "https://drive.google.com"]];
+let page=document.getElementById('extraPage');
+// stories row on home
+let home=document.getElementById('home');
+let stories=document.createElement('div');stories.id='storiesRow';stories.className='card';
+stories.innerHTML='<b>Stories</b><div id="storiesList" style="display:flex;gap:14px;overflow-x:auto;padding:12px 0"></div><label>Add story photo/video</label><input type="file" id="storyFile" accept="image/*,video/*"><button onclick="addStory()">Add Story</button><p class="msg" id="storyMsg"></p>';
+home.insertBefore(stories,home.children[1]);
+window.loadStories=async function(){try{let rows=await api('/rest/v1/stories?select=*&order=created_at.desc&limit=30',{headers:headers(true)});
+let el=document.getElementById('storiesList');
+el.innerHTML='<div style="text-align:center;min-width:64px"><div style="width:58px;height:58px;border-radius:50%;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;border:3px solid #ff6a00">+</div><small>Your story</small></div>'+
+rows.map(r=>{let u=profiles[r.user_id]||{};let media=r.media_type&&r.media_type.startsWith('video')?'<video src="'+r.media_url+'" style="width:58px;height:58px;object-fit:cover;border-radius:50%;border:3px solid #ff6a00"></video>':'<img src="'+r.media_url+'" style="width:58px;height:58px;object-fit:cover;border-radius:50%;border:3px solid #ff6a00">';
+return '<a href="'+r.media_url+'" target="_blank" style="text-align:center;min-width:64px;color:#111;text-decoration:none">'+media+'<br><small>@'+esc(u.username||'user')+'</small></a>'}).join('')}catch(e){document.getElementById('storiesList').innerHTML='<span class="muted">Run stories SQL to enable</span>'}};
+window.addStory=async function(){try{let f=document.getElementById('storyFile').files[0];if(!f)throw new Error('Choose a photo or video');
+document.getElementById('storyMsg').textContent='Uploading story...';
+let path=me.id+'/story-'+Date.now()+'-'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+let r=await fetch(URL_+'/storage/v1/object/uploads/'+path,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':f.type},body:f});
+if(!r.ok)throw new Error('Story upload failed');
+let url=URL_+'/storage/v1/object/public/uploads/'+path;
+await api('/rest/v1/stories',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({user_id:me.id,media_url:url,media_type:f.type})});
+document.getElementById('storyMsg').textContent='Story live';await loadStories()}catch(e){document.getElementById('storyMsg').textContent=e.message}};
+// override showPage for live/apps/shop
+const oldShowPage=window.showPage;
+window.showPage=async function(id){
+if(id==='apps'){document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');page.classList.remove('hidden');
+page.innerHTML='<h2>Apps</h2><p class="muted">Super App hub. Every app in one place.</p><input id="appSearch" placeholder="Search apps: music, shopping, games..."><div id="appList" class="grid" style="margin-top:14px"></div>';
+const render=q=>{q=q.toLowerCase();document.getElementById('appList').innerHTML=APPS.filter(a=>a.join(' ').toLowerCase().includes(q)).map(a=>'<div class="appcard">'+a[0]+'<br><span class="muted">'+a[1]+'</span><br><a target="_blank" href="'+a[2]+'">Open</a></div>').join('')};
+render('');document.getElementById('appSearch').oninput=e=>render(e.target.value);return}
+if(id==='live'){document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');page.classList.remove('hidden');
+page.innerHTML='<h2>Live</h2><div class="card"><b style="color:#ff6a00">● Go Live</b><label>Live title</label><input id="liveTitle" placeholder="What are you live about?"><video id="liveCam" autoplay muted playsinline style="width:100%;border-radius:16px;background:#000;margin-top:12px"></video><button onclick="startLive()">Start Camera + Go Live</button><button class="ghost" onclick="endLive()">End Live</button><p class="msg" id="liveMsg"></p></div><h3>Live now</h3><div id="liveList"></div>';
+loadLives();return}
+if(id==='shop'){document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');page.classList.remove('hidden');
+page.innerHTML='<h2>Shop</h2><p class="muted">Shop everything: fashion, phones, cars, houses, food, tickets, services.</p><input id="shopSearch" placeholder="Search shop..."><div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0">'+['All','Fashion','Phones','Cars','Houses','Food','Beauty','Gaming','Tickets','Services'].map(c=>'<button style="width:auto;margin:0;padding:9px 12px;background:#111" onclick="filterShop(\''+c+'\')">'+c+'</button>').join('')+'</div><div class="card"><b>Sell something</b><label>Title</label><input id="prodTitle"><label>Price</label><input id="prodPrice" placeholder="100 PLN"><label>Category</label><input id="prodCat" placeholder="Fashion"><label>Photo</label><input type="file" id="prodFile" accept="image/*"><button onclick="addProduct()">List in Shop</button><p class="msg" id="shopMsg"></p></div><div id="shopList"></div>';
+window._shopCat='All';loadShop();document.getElementById('shopSearch').oninput=()=>loadShop();return}
+return oldShowPage(id)};
+window.loadLives=async function(){try{let rows=await api('/rest/v1/live_rooms?select=*&is_live=eq.true&order=created_at.desc',{headers:headers(true)});
+document.getElementById('liveList').innerHTML=rows.length?rows.map(r=>{let u=profiles[r.user_id]||{};return '<div class="card"><b style="color:#ff6a00">● LIVE</b> <b>'+esc(r.title)+'</b><br><span class="muted">@'+esc(u.username||'user')+' • '+new Date(r.created_at).toLocaleTimeString()+'</span><button onclick="alert(\'Joined live room. Real multi-person video needs WebRTC server next.\')">Join Live</button></div>'}).join(''):'<div class="card">Nobody live yet. Be first.</div>'}catch(e){document.getElementById('liveList').innerHTML='<div class="card">Run live SQL to enable</div>'}};
+let liveStream=null,myLiveId=null;
+window.startLive=async function(){try{liveStream=await navigator.mediaDevices.getUserMedia({video:true,audio:true});document.getElementById('liveCam').srcObject=liveStream;
+let rows=await api('/rest/v1/live_rooms',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({user_id:me.id,title:document.getElementById('liveTitle').value||'Live on Social',is_live:true})});
+myLiveId=rows[0].id;document.getElementById('liveMsg').textContent='You are LIVE';loadLives()}catch(e){document.getElementById('liveMsg').textContent=e.message}};
+window.endLive=async function(){if(liveStream)liveStream.getTracks().forEach(t=>t.stop());if(myLiveId)await api('/rest/v1/live_rooms?id=eq.'+myLiveId,{method:'PATCH',headers:headers(true),body:JSON.stringify({is_live:false})});document.getElementById('liveMsg').textContent='Live ended';loadLives()};
+window.filterShop=function(c){window._shopCat=c;loadShop()};
+window.loadShop=async function(){try{let rows=await api('/rest/v1/products?select=*&order=created_at.desc',{headers:headers(true)});
+let q=(document.getElementById('shopSearch')?.value||'').toLowerCase();
+rows=rows.filter(r=>(window._shopCat==='All'||r.category===window._shopCat)&&(r.title+' '+r.category).toLowerCase().includes(q));
+let starter=[['iPhone','Phones','Check price','https://www.apple.com/iphone/'],['Sneakers','Fashion','Check price','https://www.nike.com'],['Cars','Cars','Browse','https://www.otomoto.pl'],['Houses','Houses','Browse','https://www.otodom.pl'],['Food delivery','Food','Order','https://www.ubereats.com'],['Concert tickets','Tickets','Browse','https://www.ticketmaster.com']];
+document.getElementById('shopList').innerHTML=rows.map(r=>'<div class="card">'+(r.image_url?'<img src="'+r.image_url+'" style="width:100%;border-radius:16px">':'')+'<h3>'+esc(r.title)+'</h3><b style="color:#ff6a00">'+esc(r.price)+'</b> <span class="muted">'+esc(r.category)+'</span><button onclick="alert(\'Demo checkout. Real payments need a payment partner.\')">Buy</button></div>').join('')+
+starter.map(x=>'<div class="card"><h3>'+x[0]+'</h3><span class="muted">'+x[1]+'</span><br><a target="_blank" href="'+x[3]+'" style="color:#ff6a00;font-weight:800">'+x[2]+' ↗</a></div>').join('')}catch(e){document.getElementById('shopList').innerHTML='<div class="card">Run shop SQL to enable listings</div>'}};
+window.addProduct=async function(){try{let f=document.getElementById('prodFile').files[0],url=null;
+if(f){let path=me.id+'/shop-'+Date.now()+'-'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');let r=await fetch(URL_+'/storage/v1/object/uploads/'+path,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.access_token,'Content-Type':f.type},body:f});if(!r.ok)throw new Error('Photo upload failed');url=URL_+'/storage/v1/object/public/uploads/'+path}
+await api('/rest/v1/products',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({user_id:me.id,title:document.getElementById('prodTitle').value,price:document.getElementById('prodPrice').value,category:document.getElementById('prodCat').value||'All',image_url:url})});
+document.getElementById('shopMsg').textContent='Listed';loadShop()}catch(e){document.getElementById('shopMsg').textContent=e.message}};
+let t=setInterval(()=>{if(typeof me!=='undefined'&&me){clearInterval(t);loadStories()}},300);
+})();
+</script>
+
+<script>
+// v9 all tickets in shop
+(function(){
+const TICKETS=[["\ud83d\ude8c Bus tickets", "FlixBus", "https://www.flixbus.pl"], ["\ud83d\ude8c Bus tickets", "Omio bus", "https://www.omio.com"], ["\u2708\ufe0f Airplane tickets", "Skyscanner", "https://www.skyscanner.net"], ["\u2708\ufe0f Airplane tickets", "Ryanair", "https://www.ryanair.com"], ["\u2708\ufe0f Airplane tickets", "Wizz Air", "https://wizzair.com"], ["\u2708\ufe0f Airplane tickets", "LOT Polish Airlines", "https://www.lot.com"], ["\u2708\ufe0f Airplane tickets", "Kayak flights", "https://www.kayak.com/flights"], ["\ud83d\ude86 Train tickets", "PKP Intercity", "https://www.intercity.pl"], ["\ud83d\ude86 Train tickets", "Koleo", "https://koleo.pl"], ["\ud83d\ude86 Train tickets", "Omio train", "https://www.omio.com"], ["\ud83c\udfac Movie tickets", "Cinema City", "https://www.cinema-city.pl"], ["\ud83c\udfac Movie tickets", "Multikino", "https://multikino.pl"], ["\ud83c\udfac Movie tickets", "Helios", "https://www.helios.pl"], ["\ud83c\udfa4 Concert tickets", "Ticketmaster", "https://www.ticketmaster.pl"], ["\ud83c\udfa4 Concert tickets", "Eventim", "https://www.eventim.pl"], ["\ud83c\udf9f\ufe0f Event tickets", "eBilet", "https://www.ebilet.pl"], ["\u26bd Football tickets", "Ticketmaster sport", "https://www.ticketmaster.com"], ["\ud83c\udfad Theatre tickets", "eBilet theatre", "https://www.ebilet.pl"], ["\ud83d\ude95 Taxi / ride", "Uber", "https://www.uber.com"], ["\ud83d\ude95 Taxi / ride", "Bolt", "https://bolt.eu"], ["\ud83d\ude97 Car share", "BlaBlaCar", "https://www.blablacar.pl"], ["\ud83c\udfe8 Hotel + flight", "Booking.com", "https://www.booking.com"], ["\ud83c\udfa1 Attractions", "GetYourGuide", "https://www.getyourguide.com"], ["\ud83c\udd7f\ufe0f Parking", "Parkimeter", "https://parkimeter.com"]];
+const oldLoadShop=window.loadShop;
+window.loadShop=async function(){
+if(oldLoadShop)await oldLoadShop();
+let list=document.getElementById('shopList');if(!list)return;
+let q=(document.getElementById('shopSearch')?.value||'').toLowerCase();
+let cat=window._shopCat||'All';
+if(cat!=='All'&&cat!=='Tickets'&&!q.includes('ticket')&&!q.includes('bus')&&!q.includes('flight')&&!q.includes('train')&&!q.includes('movie'))return;
+let rows=TICKETS.filter(t=>t.join(' ').toLowerCase().includes(q)||q===''||q.includes('ticket'));
+list.innerHTML+='<h3 style="margin-top:22px">🎟️ Tickets, every kind</h3><p class="muted">Bus, airplane, train, movie, concert, football, theatre, taxi, attractions. Tap to book with the real seller.</p>'+
+rows.map(t=>'<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><b>'+t[0]+'</b><br><span class="muted">'+t[1]+'</span></div><a target="_blank" href="'+t[2]+'" style="background:#ff6a00;color:#fff;padding:11px 16px;border-radius:12px;text-decoration:none;font-weight:800">Book</a></div>').join('');
+};
+})();
+</script>
+
+<script>
+// v10 extraordinary reactions restored
+(function(){
+const REACTIONS=[['like','👍'],['love','❤️'],['fire','🔥'],['laugh','😂'],['wow','😮'],['sad','😢'],['angry','😡'],['dislike','👎'],['clap','👏'],['rocket','🚀']];
+let reactions=[],comments=[],saves=[];
+const baseLoad=window.load;
+window.load=async function(){
+let ps=await api('/rest/v1/profiles?select=*',{headers:headers(true)});profiles={};ps.forEach(x=>profiles[x.id]=x);let mine=profiles[me.id]||{};
+document.getElementById('pName').textContent=mine.full_name||me.user_metadata?.full_name||'Social user';
+document.getElementById('pUser').textContent='@'+(mine.username||me.user_metadata?.username||'user');
+document.getElementById('pBio').textContent=mine.bio||'';document.getElementById('pEmail').textContent=me.email;
+let posts=await api('/rest/v1/posts?select=*&order=created_at.desc',{headers:headers(true)});
+reactions=await api('/rest/v1/reactions?select=*',{headers:headers(true)}).catch(()=>[]);
+comments=await api('/rest/v1/comments?select=*&order=created_at.asc',{headers:headers(true)}).catch(()=>[]);
+saves=await api('/rest/v1/saves?select=*',{headers:headers(true)}).catch(()=>[]);
+document.getElementById('feed').innerHTML=posts.length?posts.map(x=>card(x)).join(''):'<div class="card">No posts yet.</div>';
+let my=posts.filter(x=>x.user_id===me.id);document.getElementById('myPosts').innerHTML=my.length?my.map(x=>card(x,true)).join(''):'<div class="card">No posts yet.</div>';
+if(window.loadStories)loadStories()};
+const oldCard=window.card;
+window.card=function(p,del){let base=oldCard(p,del);let mine=reactions.find(r=>r.post_id===p.id&&r.user_id===me.id);
+let bar='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">'+REACTIONS.map(r=>{let c=reactions.filter(x=>x.post_id===p.id&&x.reaction===r[0]).length;let active=mine&&mine.reaction===r[0];return '<button onclick="reactPost(\''+p.id+'\',\''+r[0]+'\')" style="width:auto;margin:0;padding:8px 10px;font-size:15px;background:'+(active?'#ff6a00':'#111')+'">'+r[1]+(c?' '+c:'')+'</button>'}).join('')+'</div>';
+let cs=comments.filter(c=>c.post_id===p.id);
+let commentHtml='<div style="margin-top:12px">'+cs.map(c=>{let u=profiles[c.user_id]||{};return '<div style="padding:7px 0;border-top:1px solid #f0f0f0"><b>@'+esc(u.username||'user')+'</b> '+esc(c.body)+'</div>'}).join('')+'<div style="display:flex;gap:8px;margin-top:10px"><input id="comment-'+p.id+'" placeholder="Add a comment..." style="flex:1"><button onclick="commentPost(\''+p.id+'\')" style="width:auto;margin:0;padding:12px 16px">💬</button></div></div>';
+let saved=saves.some(x=>x.post_id===p.id);
+let actions='<div style="display:flex;gap:8px;margin-top:10px"><button onclick="toggleSave(\''+p.id+'\')" style="width:auto;margin:0;padding:10px 14px;background:'+(saved?'#ff6a00':'#111')+'">🔖 '+(saved?'Saved':'Save')+'</button><button onclick="sharePost()" style="width:auto;margin:0;padding:10px 14px;background:#111">↗ Share</button><button onclick="repostPost(\''+p.id+'\')" style="width:auto;margin:0;padding:10px 14px;background:#111">🔁 Repost</button></div>';
+return base.replace(/<\/div>\s*$/,bar+actions+commentHtml+'</div>')};
+window.reactPost=async function(postId,type){let mine=reactions.find(r=>r.post_id===postId&&r.user_id===me.id);try{
+if(mine&&mine.reaction===type)await api('/rest/v1/reactions?post_id=eq.'+postId+'&user_id=eq.'+me.id,{method:'DELETE',headers:headers(true)});
+else await api('/rest/v1/reactions?on_conflict=post_id,user_id',{method:'POST',headers:{...headers(true),Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({post_id:postId,user_id:me.id,reaction:type})});
+await load()}catch(e){alert(e.message)}};
+window.commentPost=async function(postId){let body=document.getElementById('comment-'+postId).value.trim();if(!body)return;try{await api('/rest/v1/comments',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({post_id:postId,user_id:me.id,body})});await load()}catch(e){alert(e.message)}};
+window.toggleSave=async function(postId){try{if(saves.some(x=>x.post_id===postId))await api('/rest/v1/saves?post_id=eq.'+postId+'&user_id=eq.'+me.id,{method:'DELETE',headers:headers(true)});else await api('/rest/v1/saves',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({post_id:postId,user_id:me.id})});await load()}catch(e){alert(e.message)}};
+window.sharePost=async function(){let url=location.href.split('?')[0];try{if(navigator.share)await navigator.share({title:'Social',url});else{await navigator.clipboard.writeText(url);alert('Link copied')}}catch(e){}};
+window.repostPost=async function(postId){try{let rows=await api('/rest/v1/posts?id=eq.'+postId+'&select=*',{headers:headers(true)});let p=rows[0];await api('/rest/v1/posts',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({user_id:me.id,caption:'🔁 '+(p.caption||''),image_url:p.image_url,media_type:p.media_type,file_name:p.file_name})});await load()}catch(e){alert(e.message)}};
+let tries=0;let t=setInterval(()=>{tries++;if(typeof me!=='undefined'&&me){clearInterval(t);load()}if(tries>60)clearInterval(t)},250);
+})();
+</script>
+
+<script>
+// v11 follow messages notifications
+(function(){
+let page=document.getElementById('extraPage');
+let bell=document.querySelector('.top div');if(bell){bell.style.cursor='pointer';bell.title='Notifications';bell.onclick=()=>showNotifications()}
+const oldShowPage=window.showPage;
+window.showPage=async function(id){
+if(id==='explore'){document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');page.classList.remove('hidden');
+page.innerHTML='<h2>Explore</h2><p class="muted">People on Social. Follow them, message them.</p><input id="peopleSearch" placeholder="Search people..."><div id="peopleList" style="margin-top:14px"></div>';
+loadPeople();document.getElementById('peopleSearch').oninput=loadPeople;return}
+return oldShowPage(id)};
+window.loadPeople=async function(){try{
+let ps=await api('/rest/v1/profiles?select=*',{headers:headers(true)});profiles={};ps.forEach(x=>profiles[x.id]=x);
+let follows=await api('/rest/v1/follows?select=*',{headers:headers(true)}).catch(()=>[]);
+let q=(document.getElementById('peopleSearch')?.value||'').toLowerCase();
+let people=ps.filter(x=>x.id!==me.id&&((x.username||'')+' '+(x.full_name||'')).toLowerCase().includes(q));
+document.getElementById('peopleList').innerHTML=people.length?people.map(u=>{
+let following=follows.some(f=>f.follower_id===me.id&&f.following_id===u.id);
+let followers=follows.filter(f=>f.following_id===u.id).length;
+return '<div class="card"><b>'+esc(u.full_name||'Social user')+'</b> <span class="muted">@'+esc(u.username||'user')+' • '+followers+' followers</span><p>'+esc(u.bio||'')+'</p><div style="display:flex;gap:8px"><button onclick="toggleFollow(\''+u.id+'\')" style="width:auto;margin:0;padding:11px 16px;background:'+(following?'#111':'#ff6a00')+'">'+(following?'Following':'Follow')+'</button><button onclick="openChat(\''+u.id+'\')" style="width:auto;margin:0;padding:11px 16px;background:#111">💬 Message</button></div></div>'}).join(''):'<div class="card">No other people yet. Invite someone to sign up on your live link, they will appear here.</div>';
+// profile counts
+let myFollowers=follows.filter(f=>f.following_id===me.id).length,myFollowing=follows.filter(f=>f.follower_id===me.id).length;
+let el=document.getElementById('followCounts');if(!el){el=document.createElement('p');el.id='followCounts';document.getElementById('pBio').after(el)}
+el.innerHTML='<b>'+myFollowers+'</b> Followers &nbsp; <b>'+myFollowing+'</b> Following';
+}catch(e){document.getElementById('peopleList').innerHTML='<div class="card">Run follow/messages SQL to enable</div>'}};
+window.toggleFollow=async function(userId){try{
+let follows=await api('/rest/v1/follows?follower_id=eq.'+me.id+'&following_id=eq.'+userId+'&select=*',{headers:headers(true)});
+if(follows.length){await api('/rest/v1/follows?follower_id=eq.'+me.id+'&following_id=eq.'+userId,{method:'DELETE',headers:headers(true)})}
+else{await api('/rest/v1/follows',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({follower_id:me.id,following_id:userId})});
+await notify(userId,'follow','started following you')}
+loadPeople()}catch(e){alert(e.message)}};
+window.notify=async function(userId,type,text){try{await api('/rest/v1/notifications',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({user_id:userId,actor_id:me.id,type,text})})}catch(e){}};
+window.openChat=async function(userId){let u=profiles[userId]||{};
+document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');page.classList.remove('hidden');
+page.innerHTML='<h2>💬 @'+esc(u.username||'user')+'</h2><div id="chatBox"></div><div style="display:flex;gap:8px;margin-top:12px"><input id="chatInput" placeholder="Message..." style="flex:1"><button onclick="sendMessage(\''+userId+'\')" style="width:auto;margin:0;padding:12px 18px">Send</button></div><button class="ghost" onclick="showPage(\'explore\')">Back to Explore</button>';
+loadChat(userId)};
+window.loadChat=async function(userId){try{
+let msgs=await api('/rest/v1/messages?select=*&order=created_at.asc&or=(and(sender_id.eq.'+me.id+',receiver_id.eq.'+userId+'),and(sender_id.eq.'+userId+',receiver_id.eq.'+me.id+'))',{headers:headers(true)});
+document.getElementById('chatBox').innerHTML=msgs.length?msgs.map(m=>'<div style="display:flex;justify-content:'+(m.sender_id===me.id?'flex-end':'flex-start')+';margin:8px 0"><div style="max-width:75%;padding:11px 14px;border-radius:18px;background:'+(m.sender_id===me.id?'#ff6a00':'#111')+';color:#fff">'+esc(m.body)+'</div></div>').join(''):'<div class="card">No messages yet. Say hello.</div>';
+window.scrollTo(0,document.body.scrollHeight)}catch(e){document.getElementById('chatBox').innerHTML='<div class="card">Run messages SQL to enable</div>'}};
+window.sendMessage=async function(userId){let body=document.getElementById('chatInput').value.trim();if(!body)return;
+try{await api('/rest/v1/messages',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({sender_id:me.id,receiver_id:userId,body})});
+await notify(userId,'message','sent you a message');document.getElementById('chatInput').value='';loadChat(userId)}catch(e){alert(e.message)}};
+window.showNotifications=async function(){
+document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');page.classList.remove('hidden');
+page.innerHTML='<h2>🔔 Notifications</h2><div id="notifList">Loading...</div>';
+try{let rows=await api('/rest/v1/notifications?user_id=eq.'+me.id+'&select=*&order=created_at.desc',{headers:headers(true)});
+document.getElementById('notifList').innerHTML=rows.length?rows.map(n=>{let u=profiles[n.actor_id]||{};return '<div class="card" style="'+(n.is_read?'':'border-left:5px solid #ff6a00')+'"><b>@'+esc(u.username||'someone')+'</b> '+esc(n.text)+'<br><span class="muted">'+new Date(n.created_at).toLocaleString()+'</span></div>'}).join(''):'<div class="card">No notifications yet. When someone follows, messages, reacts or comments, it shows here.</div>';
+await api('/rest/v1/notifications?user_id=eq.'+me.id,{method:'PATCH',headers:headers(true),body:JSON.stringify({is_read:true})});
+}catch(e){document.getElementById('notifList').innerHTML='<div class="card">Run notifications SQL to enable</div>'}};
+let t=setInterval(()=>{if(typeof me!=='undefined'&&me){clearInterval(t);loadPeople().catch(()=>{})}},400);
+})();
+</script>
+<!-- v12 polish -->
+<style>
+body{background:#f7f7f7}.wrap{max-width:560px;padding:14px 14px 118px}
+.top{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);padding:10px 4px;border-bottom:1px solid #f0f0f0}
+.smallogo{border-radius:20px;padding:7px 22px;box-shadow:0 6px 18px #0002}.smallogo b{font-size:34px}
+.card{background:#fff;border:1px solid #f0f0f0;border-radius:24px;padding:18px;margin:14px 0;box-shadow:0 8px 28px #0000000d}
+h2{font-size:30px;letter-spacing:-.5px;margin:18px 2px 10px}
+input,textarea{border:1.5px solid #e8e8e8;border-radius:16px;outline:none}input:focus,textarea:focus{border-color:#ff6a00;box-shadow:0 0 0 3px #ff6a0022}
+button{border-radius:16px}button:active{transform:scale(.98)}
+.pill{background:rgba(0,0,0,.97);box-shadow:0 14px 36px #0005;border:1px solid #222}.pill button{border-radius:999px}.pill .active{background:#ff6a00;color:#fff!important}
+.logo{box-shadow:0 18px 44px #0003}.appcard{background:#fff;box-shadow:0 8px 24px #0000000d;border-radius:22px}
+#storiesList::-webkit-scrollbar{display:none}
+</style>
+<script>
+(function(){let last=0;const top=document.querySelector('.top'),pill=document.querySelector('.pill');
+if(top)top.style.transition='transform .25s';if(pill)pill.style.transition='transform .25s';
+window.addEventListener('scroll',()=>{let y=scrollY;
+if(y>last+8&&y>140){if(top)top.style.transform='translateY(-110%)';if(pill)pill.style.transform='translate(-50%,130%)'}
+else if(y<last-4){if(top)top.style.transform='';if(pill)pill.style.transform='translate(-50%,0)'}last=y},{passive:true})})();
+</script>
+
+<script>
+// v13 profile photo edit profile active tab fix
+(function(){
+const TABS=['home','reels','explore','watch','live','music','shop','wallet','games','ai','apps','profile'];
+function setActive(id){let btns=document.querySelectorAll('.pill button');btns.forEach((b,i)=>b.classList.toggle('active',TABS[i]===id))}
+const oldShow=window.showPage;
+window.showPage=function(id){setActive(id);return oldShow(id)};
+let bell=document.querySelector('.top div');if(bell){let old=bell.onclick;bell.onclick=()=>{setActive('');if(window.showNotifications)showNotifications()}}
+// profile editor UI
+let prof=document.getElementById('profile');
+if(prof&&!document.getElementById('editProfileBox')){
+let box=document.createElement('div');box.className='card';box.id='editProfileBox';
+box.innerHTML='<div style="text-align:center"><img id="avatarImg" style="width:110px;height:110px;border-radius:50%;object-fit:cover;background:#111;display:none"><div id="avatarFallback" style="width:110px;height:110px;border-radius:50%;background:#111;color:#fff;font-size:44px;font-weight:900;display:flex;align-items:center;justify-content:center;margin:0 auto">S</div></div><h3>Edit profile</h3><label class="muted">Profile photo</label><input type="file" id="avatarFile" accept="image/*"><label class="muted">Full name</label><input id="editName" placeholder="Full name"><label class="muted">Username</label><input id="editUsername" placeholder="username"><label class="muted">Bio</label><textarea id="editBio" placeholder="Building Social"></textarea><button onclick="saveProfile()">Save profile</button><p class="muted" id="profileMsg"></p>';
+prof.insertBefore(box,prof.children[1]||null)}
+window.fillProfileEditor=function(){let mine=(typeof profiles!=='undefined'&&me)?profiles[me.id]||{}:{};
+let set=(id,v)=>{let e=document.getElementById(id);if(e&&document.activeElement!==e)e.value=v||''};
+set('editName',mine.full_name);set('editUsername',mine.username);set('editBio',mine.bio);
+let img=document.getElementById('avatarImg'),fb=document.getElementById('avatarFallback');
+if(mine.avatar_url){img.src=mine.avatar_url;img.style.display='block';img.style.margin='0 auto';fb.style.display='none'}
+else{img.style.display='none';fb.style.display='flex';fb.textContent=(mine.full_name||'S')[0].toUpperCase()}};
+window.saveProfile=async function(){let msg=document.getElementById('profileMsg');msg.textContent='Saving...';
+try{let patch={full_name:document.getElementById('editName').value.trim(),username:document.getElementById('editUsername').value.trim().replace(/^@/,'').toLowerCase(),bio:document.getElementById('editBio').value.trim()};
+let file=document.getElementById('avatarFile').files[0];
+if(file){let path=me.id+'/avatar-'+Date.now()+'-'+file.name.replace(/\s+/g,'-');
+let r=await fetch(SUPABASE_URL+'/storage/v1/object/uploads/'+path,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':file.type},body:file});
+if(!r.ok)throw new Error(await r.text());patch.avatar_url=SUPABASE_URL+'/storage/v1/object/public/uploads/'+path}
+await api('/rest/v1/profiles?id=eq.'+me.id,{method:'PATCH',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify(patch)});
+msg.textContent='Profile saved';await load();fillProfileEditor()}catch(e){msg.textContent=e.message}};
+let t=setInterval(()=>{if(typeof me!=='undefined'&&me&&typeof profiles!=='undefined'&&profiles[me.id]){fillProfileEditor()}},800);
+setTimeout(()=>clearInterval(t),30000);
+})();
+</script>
+
+<div id="installBox" style="position:fixed;right:14px;bottom:104px;z-index:50"><button onclick="openInstall()" style="width:auto;margin:0;padding:13px 18px;background:#000;color:#fff;box-shadow:0 12px 30px #0005">⬇ Download Social</button></div>
+<div id="installModal" class="hidden" style="position:fixed;inset:0;background:#000a;z-index:99;display:flex;align-items:center;justify-content:center;padding:16px">
+<div style="background:#fff;border-radius:26px;max-width:460px;width:100%;padding:24px;max-height:90vh;overflow:auto">
+<div style="text-align:center"><div style="width:76px;height:76px;background:#000;color:#fff;border-radius:22px;font-size:44px;font-weight:900;display:flex;align-items:center;justify-content:center;margin:0 auto">S</div><h2>Download Social</h2><p class="muted">Choose your gadget / OS</p></div>
+<div id="osButtons" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" onclick="chooseOSByName('Android')" style="margin:0;padding:16px 8px;background:#111;color:#fff;font-size:16px;width:100%">🤖 Android</button><button type="button" onclick="chooseOSByName('iPhone')" style="margin:0;padding:16px 8px;background:#111;color:#fff;font-size:16px;width:100%">🍎 iPhone / iPad</button><button type="button" onclick="chooseOSByName('Windows')" style="margin:0;padding:16px 8px;background:#111;color:#fff;font-size:16px;width:100%">🪟 Windows</button><button type="button" onclick="chooseOSByName('Mac')" style="margin:0;padding:16px 8px;background:#111;color:#fff;font-size:16px;width:100%">🍏 Mac</button><button type="button" onclick="chooseOSByName('Linux')" style="margin:0;padding:16px 8px;background:#111;color:#fff;font-size:16px;width:100%">🐧 Linux</button><button type="button" onclick="chooseOSByName('Browser')" style="margin:0;padding:16px 8px;background:#111;color:#fff;font-size:16px;width:100%">🌐 Browser only</button></div>
+<div id="osHelp" class="card" style="box-shadow:none;color:#111"><b>Tap your OS above.</b><br>Windows is yours on this laptop.</div>
+<button class="ghost" onclick="document.getElementById('installModal').style.display='none'">Close</button>
+</div></div>
+<script>
+// v14 downloadable PWA OS chooser
+(function(){
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+let deferred=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e});
+const OS={
+'🤖 Android':'<b>Android, Chrome</b><br>1. Tap <b>Install now</b> below if it appears.<br>2. If not: Chrome menu <b>⋮</b> top right > <b>Install app</b> or <b>Add to Home screen</b>.<br>3. Social icon appears on your phone like a real app.',
+'🍎 iPhone / iPad':'<b>iPhone / iPad, Safari</b><br>1. Open this site in <b>Safari</b>, not Chrome.<br>2. Tap <b>Share</b> button bottom.<br>3. Scroll, tap <b>Add to Home Screen</b> > <b>Add</b>.<br>4. Social icon appears on your Home Screen.',
+'🪟 Windows':'<b>Windows, Chrome or Edge</b><br>1. Tap <b>Install now</b> below if it appears.<br>2. If not: click the <b>install icon</b> in the address bar, or menu <b>⋮</b> > <b>Install Social</b>.<br>3. Social opens in its own window, icon on Desktop / Start.',
+'🍏 Mac':'<b>Mac, Chrome</b><br>1. Tap <b>Install now</b> below if it appears.<br>2. If not: Chrome menu <b>⋮</b> > <b>Save and share</b> > <b>Install Social</b>.<br>3. Social opens in its own window, icon in Dock / Launchpad.',
+'🐧 Linux':'<b>Linux, Chrome / Chromium</b><br>1. Tap <b>Install now</b> below if it appears.<br>2. If not: menu <b>⋮</b> > <b>Install Social</b>.<br>3. Social appears in your applications menu.',
+'🌐 Just use in browser':'<b>No download needed</b><br>Social works right here in Chrome on any gadget. Bookmark this page: <b>Ctrl + D</b> on computer, or <b>Add to Home Screen</b> on phone.'};
+function detect(){let u=navigator.userAgent;if(/Android/i.test(u))return '🤖 Android';if(/iPhone|iPad/i.test(u))return '🍎 iPhone / iPad';if(/Windows/i.test(u))return '🪟 Windows';if(/Macintosh/i.test(u))return '🍏 Mac';if(/Linux/i.test(u))return '🐧 Linux';return '🌐 Just use in browser'}
+window.openInstall=function(){let m=document.getElementById('installModal');m.classList.remove('hidden');
+document.getElementById('osButtons').innerHTML=Object.keys(OS).map(k=>'<button onclick="chooseOS(\''+k+'\')" style="margin:0;padding:15px 8px;background:'+(k===detect()?'#ff6a00':'#111')+'">'+k+(k===detect()?' ✓ yours':'')+'</button>').join('');
+chooseOS(detect())};
+window.chooseOS=function(k){document.getElementById('osHelp').innerHTML=OS[k]+(deferred?'<button onclick="installNow()" style="margin-top:14px">⬇ Install now</button>':'<p class="muted">If Install now does not appear, follow the steps above, Chrome shows install after the site loads fully.</p>')};
+window.installNow=async function(){if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;document.getElementById('installModal').classList.add('hidden')};
+if(window.matchMedia('(display-mode: standalone)').matches)document.getElementById('installBox').style.display='none';
+})();
+</script>
+
+<script>
+// v15 static OS chooser fix
+window.chooseOSByName=function(name){
+var help={
+Android:'<b>Android, Chrome</b><br>Chrome menu ⋮ top right > <b>Install app</b> or <b>Add to Home screen</b>. Social icon appears on your phone.',
+iPhone:'<b>iPhone / iPad, Safari</b><br>Open in Safari > <b>Share</b> > <b>Add to Home Screen</b> > <b>Add</b>.',
+Windows:'<b>Windows, Chrome</b><br>Click install icon in address bar, or Chrome menu ⋮ > <b>Install Social</b>. It opens in its own window with a Desktop icon.',
+Mac:'<b>Mac, Chrome</b><br>Chrome menu ⋮ > <b>Save and share</b> > <b>Install Social</b>.',
+Linux:'<b>Linux, Chrome</b><br>Chrome menu ⋮ > <b>Install Social</b>.',
+Browser:'<b>Browser only</b><br>No download needed. Bookmark with Ctrl + D.'};
+document.getElementById('osHelp').innerHTML=help[name]||help.Windows;
+document.querySelectorAll('#osButtons button').forEach(function(b){b.style.background=b.textContent.includes(name)?'#ff6a00':'#111'})};
+window.openInstall=function(){document.getElementById('installModal').classList.remove('hidden');chooseOSByName(/Android/i.test(navigator.userAgent)?'Android':/iPhone|iPad/i.test(navigator.userAgent)?'iPhone':/Macintosh/i.test(navigator.userAgent)?'Mac':/Linux/i.test(navigator.userAgent)?'Linux':'Windows')};
+</script>
+
+<script>
+// v16 install modal close fix
+window.openInstall=function(){var m=document.getElementById('installModal');m.classList.remove('hidden');m.style.display='flex';
+chooseOSByName(/Android/i.test(navigator.userAgent)?'Android':/iPhone|iPad/i.test(navigator.userAgent)?'iPhone':/Macintosh/i.test(navigator.userAgent)?'Mac':/Linux/i.test(navigator.userAgent)?'Linux':'Windows')};
+document.getElementById('installModal').addEventListener('click',function(e){if(e.target===this)this.style.display='none'});
+</script>
+
+<script>
+// v17 one tap install
+(function(){
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredPrompt=e;
+var h=document.getElementById('osHelp');if(h)h.innerHTML='<b>Ready.</b><br>Tap your OS above, install starts automatically.'});
+function currentOS(){var u=navigator.userAgent;if(/Android/i.test(u))return 'Android';if(/iPhone|iPad/i.test(u))return 'iPhone';if(/Macintosh/i.test(u))return 'Mac';if(/Linux/i.test(u))return 'Linux';return 'Windows'}
+window.chooseOSByName=async function(name){
+document.querySelectorAll('#osButtons button').forEach(function(b){b.style.background=b.textContent.includes(name)?'#ff6a00':'#111'});
+var help=document.getElementById('osHelp');
+if(name!==currentOS()&&name!=='Browser'){
+help.innerHTML='<b>That is for another gadget.</b><br>Scan this with that gadget camera, then tap Download Social there.<br><img src="qr-social.png" style="width:190px;height:190px;margin-top:12px"><br><span class="muted">wayneekarimazondo.github.io/Social-App</span>';return}
+if(name==='iPhone'){
+help.innerHTML='<div style="text-align:center;font-size:19px;line-height:1.7"><b>iPhone / iPad</b><br>Apple does not allow websites to add automatically.<br><br>1️⃣ Tap <b>Share</b> ⬆️ at bottom of Safari<br>2️⃣ Tap <b>Add to Home Screen</b><br>3️⃣ Tap <b>Add</b><br><br>Social icon appears on Home Screen.</div>';return}
+if(name==='Browser'){help.innerHTML='<b>Browser only</b><br>No download. Bookmark: Ctrl + D';return}
+if(deferredPrompt){help.innerHTML='<b>Installing Social...</b><br>Tap <b>Install</b> on the Chrome pop-up.';
+deferredPrompt.prompt();var choice=await deferredPrompt.userChoice;deferredPrompt=null;
+help.innerHTML=choice.outcome==='accepted'?'<b>✅ Social installed.</b><br>Check your Home Screen / Desktop for the black S icon.':'<b>Install cancelled.</b><br>Tap your OS again, or Chrome menu ⋮ > Install Social.';return}
+help.innerHTML='<div style="font-size:18px;line-height:1.7"><b>'+name+'</b><br>Chrome has not offered auto-install yet.<br><br>1️⃣ Tap Chrome menu <b>⋮</b> top right<br>2️⃣ Tap <b>Install Social</b> or <b>Install app</b><br>3️⃣ Tap <b>Install</b><br><br>If you just opened the site, wait 10 seconds, close this box, open Download again, then tap '+name+'.</div>'};
+})();
+</script>
+
+<script>
+// v18 multiplayer games rated by OS
+(function(){
+const GAMES=[
+['♟️ Chess.com','Play friends or world, bullet to daily',4.9,['Android','iPhone','Windows','Mac','Linux'],'https://www.chess.com/play/online'],
+['🎱 8 Ball Pool','Multiplayer pool, tournaments',4.8,['Android','iPhone'],'https://play.google.com/store/apps/details?id=com.miniclip.eightballpool'],
+['🃏 UNO!','Classic multiplayer card game',4.8,['Android','iPhone','Windows','Mac'],'https://play.google.com/store/apps/details?id=com.matteljv.uno'],
+['🧩 Wordscapes / Wordle','Word battles and daily puzzles',4.8,['Android','iPhone','Windows','Mac','Linux'],'https://www.nytimes.com/games/wordle'],
+['🎮 Krunker.io','Fast browser FPS multiplayer',4.7,['Windows','Mac','Linux','Android'],'https://krunker.io'],
+['🐍 Slither.io','Eat, grow, trap other players',4.7,['Android','iPhone','Windows','Mac','Linux'],'https://slither.io'],
+['⚔️ Diep.io','Tank arena multiplayer',4.6,['Windows','Mac','Linux','Android','iPhone'],'https://diep.io'],
+['🏎️ Drift Hunters','3D drifting, multiplayer rooms',4.6,['Windows','Mac','Linux'],'https://www.crazygames.com/game/drift-hunters'],
+['🎲 Ludo King','Ludo with friends online',4.5,['Android','iPhone','Windows'],'https://play.google.com/store/apps/details?id=com.ludo.king'],
+['🃏 PokerStars','Poker tables, play money',4.5,['Android','iPhone','Windows','Mac'],'https://www.pokerstars.com'],
+['🏀 Basketball Stars','1v1 multiplayer basketball',4.4,['Android','iPhone'],'https://play.google.com/store/apps/details?id=com.miniclip.basketballstars'],
+['⚽ Head Soccer','Fun 1v1 football',4.4,['Android','iPhone','Windows','Mac','Linux'],'https://www.crazygames.com/game/head-soccer-2022'],
+['🧱 Tetris Battle','Tetris versus friends',4.3,['Windows','Mac','Linux','Android','iPhone'],'https://tetris.com/play-tetris'],
+['🎯 Shell Shockers','Egg FPS multiplayer browser',4.3,['Windows','Mac','Linux'],'https://shellshock.io'],
+['🚗 Smash Karts','Kart battle arena',4.2,['Windows','Mac','Linux','Android','iPhone'],'https://smashkarts.io']];
+function currentOS(){var u=navigator.userAgent;if(/Android/i.test(u))return 'Android';if(/iPhone|iPad/i.test(u))return 'iPhone';if(/Macintosh/i.test(u))return 'Mac';if(/Linux/i.test(u))return 'Linux';return 'Windows'}
+const oldShow=window.showPage;
+window.showPage=function(id){
+if(id==='games'){
+document.querySelectorAll('.pill button').forEach(function(b){b.classList.toggle('active',b.textContent.includes('Games'))});
+document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');
+let page=document.getElementById('extraPage');page.classList.remove('hidden');
+let os=currentOS();
+let sorted=GAMES.slice().sort((a,b)=>b[2]-a[2]);
+let mine=sorted.filter(g=>g[3].includes(os)),others=sorted.filter(g=>!g[3].includes(os));
+function row(g,i){return '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><b>'+(i+1)+'. '+g[0]+'</b> <span style="color:#ff6a00;font-weight:900">★ '+g[2].toFixed(1)+'</span><br><span class="muted">'+g[1]+'<br>'+g[3].join(' • ')+'</span></div><a target="_blank" href="'+g[4]+'" style="background:#ff6a00;color:#fff;padding:12px 18px;border-radius:14px;text-decoration:none;font-weight:800">Play</a></div>'}
+page.innerHTML='<h2>🎮 Games</h2><p class="muted">Multiplayer games, highest rated to lowest rated. Your OS: <b>'+os+'</b></p><h3>Best for '+os+'</h3>'+mine.map(row).join('')+(others.length?'<h3>Other OS</h3>'+others.map(row).join(''):'');
+return}
+return oldShow(id)};
+})();
+</script>
+
+<div id="callModal" style="display:none;position:fixed;inset:0;background:#000;z-index:120;color:#fff;padding:18px">
+<div style="max-width:560px;margin:0 auto;text-align:center">
+<h2 id="callTitle">Video call</h2><p id="callStatus" style="color:#ccc">Connecting...</p>
+<video id="remoteVideo" autoplay playsinline style="width:100%;max-height:55vh;background:#111;border-radius:24px"></video>
+<video id="localVideo" autoplay playsinline muted style="width:130px;height:170px;object-fit:cover;background:#222;border-radius:18px;margin-top:12px"></video>
+<div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap">
+<button id="acceptCallBtn" onclick="acceptCall()" style="width:auto;margin:0;padding:14px 22px;background:#16a34a;display:none">✅ Accept</button>
+<button onclick="toggleMute()" style="width:auto;margin:0;padding:14px 18px;background:#111;border:1px solid #333">🎤 Mute</button>
+<button onclick="toggleCamera()" style="width:auto;margin:0;padding:14px 18px;background:#111;border:1px solid #333">📹 Camera</button>
+<button onclick="endCall()" style="width:auto;margin:0;padding:14px 22px;background:#dc2626">📞 End</button>
+</div></div></div>
+<script>
+// v19 private video voice calls WebRTC
+(function(){
+let pc=null,localStream=null,currentCall=null,pollTimer=null,seenSignals=new Set(),isCaller=false;
+const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
+function showCall(title,status){let m=document.getElementById('callModal');m.style.display='block';document.getElementById('callTitle').textContent=title;document.getElementById('callStatus').textContent=status}
+async function signal(type,data){if(!currentCall)return;await api('/rest/v1/call_signals',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({call_id:currentCall.id,sender_id:me.id,type,data:JSON.stringify(data)})})}
+async function setupPeer(video){
+localStream=await navigator.mediaDevices.getUserMedia({video:video?{facingMode:'user'}:false,audio:true});
+document.getElementById('localVideo').srcObject=localStream;document.getElementById('localVideo').style.display=video?'inline-block':'none';
+pc=new RTCPeerConnection(rtcConfig);
+localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
+pc.ontrack=e=>{document.getElementById('remoteVideo').srcObject=e.streams[0];document.getElementById('callStatus').textContent='Connected, private call'};
+pc.onicecandidate=e=>{if(e.candidate)signal('ice',e.candidate)};
+pc.onconnectionstatechange=()=>{document.getElementById('callStatus').textContent='Call: '+pc.connectionState}}
+async function pollSignals(){
+if(!currentCall)return;
+let rows=await api('/rest/v1/call_signals?call_id=eq.'+currentCall.id+'&select=*&order=created_at.asc',{headers:headers(true)}).catch(()=>[]);
+for(let r of rows){if(r.sender_id===me.id||seenSignals.has(r.id))continue;seenSignals.add(r.id);let data=JSON.parse(r.data);
+try{
+if(r.type==='offer'&&!isCaller){await pc.setRemoteDescription(new RTCSessionDescription(data));let ans=await pc.createAnswer();await pc.setLocalDescription(ans);await signal('answer',ans)}
+else if(r.type==='answer'&&isCaller){await pc.setRemoteDescription(new RTCSessionDescription(data))}
+else if(r.type==='ice'){await pc.addIceCandidate(new RTCIceCandidate(data))}
+else if(r.type==='end'){cleanupCall('Other person ended call')}
+}catch(e){}}
+let calls=await api('/rest/v1/calls?id=eq.'+currentCall.id+'&select=*',{headers:headers(true)}).catch(()=>[]);
+if(calls[0]&&calls[0].status==='ended')cleanupCall('Call ended')}
+window.startCall=async function(userId,video){
+try{isCaller=true;seenSignals=new Set();
+let rows=await api('/rest/v1/calls',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({caller_id:me.id,receiver_id:userId,kind:video?'video':'voice',status:'ringing'})});
+currentCall=rows[0];let u=profiles[userId]||{};
+showCall((video?'📹 Video':'📞 Voice')+' call @'+(u.username||'user'),'Ringing... allow camera/microphone');
+document.getElementById('acceptCallBtn').style.display='none';
+await setupPeer(video);
+let offer=await pc.createOffer();await pc.setLocalDescription(offer);await signal('offer',offer);
+if(window.notify)notify(userId,'call',(video?'is video calling you':'is voice calling you'));
+pollTimer=setInterval(pollSignals,1200);
+}catch(e){alert('Call failed: '+e.message+'\nRun calls SQL and allow camera/microphone.');cleanupCall('')}};
+let incomingCall=null;
+window.acceptCall=async function(){
+if(!incomingCall)return;try{isCaller=false;currentCall=incomingCall;seenSignals=new Set();
+document.getElementById('acceptCallBtn').style.display='none';
+document.getElementById('callStatus').textContent='Connecting... allow camera/microphone';
+await api('/rest/v1/calls?id=eq.'+currentCall.id,{method:'PATCH',headers:headers(true),body:JSON.stringify({status:'accepted'})});
+await setupPeer(currentCall.kind==='video');pollTimer=setInterval(pollSignals,1200);pollSignals();
+}catch(e){alert(e.message)}};
+function cleanupCall(msg){if(pollTimer)clearInterval(pollTimer);pollTimer=null;
+if(pc)pc.close();pc=null;if(localStream)localStream.getTracks().forEach(t=>t.stop());localStream=null;
+document.getElementById('remoteVideo').srcObject=null;document.getElementById('localVideo').srcObject=null;
+if(msg)document.getElementById('callStatus').textContent=msg;
+setTimeout(()=>{document.getElementById('callModal').style.display='none'},msg?1200:0);
+currentCall=null;incomingCall=null}
+window.endCall=async function(){try{if(currentCall){await signal('end',{});await api('/rest/v1/calls?id=eq.'+currentCall.id,{method:'PATCH',headers:headers(true),body:JSON.stringify({status:'ended'})})}}catch(e){}cleanupCall('Call ended')};
+window.toggleMute=function(){if(localStream)localStream.getAudioTracks().forEach(t=>t.enabled=!t.enabled)};
+window.toggleCamera=function(){if(localStream)localStream.getVideoTracks().forEach(t=>t.enabled=!t.enabled)};
+// add call buttons to chat
+const oldOpenChat=window.openChat;
+if(oldOpenChat)window.openChat=async function(userId){await oldOpenChat(userId);
+let box=document.getElementById('chatBox');
+if(box&&!document.getElementById('callButtons')){
+let div=document.createElement('div');div.id='callButtons';div.style.cssText='display:flex;gap:8px;margin:10px 0';
+div.innerHTML='<button onclick="startCall(\''+userId+'\',true)" style="width:auto;margin:0;padding:12px 16px">📹 Video call</button><button onclick="startCall(\''+userId+'\',false)" style="width:auto;margin:0;padding:12px 16px;background:#111">📞 Voice call</button>';
+box.before(div)}};
+// incoming call watcher
+setInterval(async function(){
+if(typeof me==='undefined'||!me||currentCall)return;
+try{let rows=await api('/rest/v1/calls?receiver_id=eq.'+me.id+'&status=eq.ringing&select=*&order=created_at.desc&limit=1',{headers:headers(true)});
+if(rows.length){let c=rows[0];if(Date.now()-new Date(c.created_at).getTime()>60000)return;
+incomingCall=c;let u=(typeof profiles!=='undefined'&&profiles[c.caller_id])||{};
+showCall((c.kind==='video'?'📹 Video':'📞 Voice')+' call','@'+(u.username||'someone')+' is calling you');
+document.getElementById('acceptCallBtn').style.display='inline-block'}
+}catch(e){}},2500);
+})();
+</script>
+
+<style>
+/* v20 instagram home */
+#feed .card,#myPosts .card{padding:0;overflow:hidden;border-radius:0;border-left:0;border-right:0;box-shadow:none;margin:0 0 18px}
+#feed .card img,#feed .card video,#myPosts .card img,#myPosts .card video{width:100%!important;border-radius:0!important;aspect-ratio:1/1;object-fit:cover}
+#storiesRow{border-radius:0;box-shadow:none;border-left:0;border-right:0}
+.genreChip{width:auto!important;margin:0!important;padding:9px 15px!important;background:#111!important;color:#fff!important;border-radius:999px!important;font-size:14px!important;flex:0 0 auto}
+.genreChip.activeGenre{background:#ff6a00!important}
+.reelSnap{height:calc(100vh - 150px);overflow-y:auto;scroll-snap-type:y mandatory;border-radius:24px;background:#000}
+.reelItem{height:100%;scroll-snap-align:start;position:relative;background:#000;color:#fff;overflow:hidden}
+.reelItem img,.reelItem video{width:100%;height:100%;object-fit:cover;display:block}
+.reelActions{position:absolute;right:12px;bottom:90px;display:flex;flex-direction:column;gap:10px;z-index:3}
+.reelActions button{width:54px!important;height:54px;margin:0!important;padding:0!important;border-radius:50%!important;background:rgba(0,0,0,.65)!important;color:#fff!important;font-size:22px!important}
+.reelMeta{position:absolute;left:14px;right:82px;bottom:22px;z-index:3;text-shadow:0 2px 10px #000}
+</style>
+<script>
+// v20 IG home + fullscreen reels genres
+(function(){
+const GENRES=['All','Action','Comedy','Adventure','Music','Dance','Sport','Gaming','Food','Travel','Fashion','Tech','Education','Nature','Funny','Live'];
+let currentGenre='All';
+function genreOf(p){let t=((p.caption||'')+' '+(p.file_name||'')).toLowerCase();
+for(let g of GENRES.slice(1))if(t.includes(g.toLowerCase())||t.includes('#'+g.toLowerCase()))return g;
+if(p.media_type==='audio')return 'Music';return 'All'}
+function genreBar(id){return '<div id="'+id+'" style="display:flex;gap:8px;overflow-x:auto;padding:12px 2px;scrollbar-width:none">'+GENRES.map(g=>'<button class="genreChip '+(g===currentGenre?'activeGenre':'')+'" onclick="setGenre(\''+g+'\')">'+g+'</button>').join('')+'</div>'}
+window.setGenre=function(g){currentGenre=g;
+document.querySelectorAll('.genreChip').forEach(b=>b.classList.toggle('activeGenre',b.textContent===g));
+if(!document.getElementById('extraPage').classList.contains('hidden')&&document.getElementById('reelsBox'))loadReels();
+else filterHome()};
+window.filterHome=function(){
+document.querySelectorAll('#feed .card').forEach(card=>{
+if(currentGenre==='All'){card.style.display='';return}
+card.style.display=card.textContent.toLowerCase().includes(currentGenre.toLowerCase())?'':'none'})};
+// add genre bar + reels preview to home
+let home=document.getElementById('home');
+if(home&&!document.getElementById('homeGenres')){
+let div=document.createElement('div');div.id='homeGenres';div.innerHTML='<h3 style="margin:14px 2px 0">Reels for you</h3>'+genreBar('genreBarHome')+'<div id="homeReels" style="display:flex;gap:10px;overflow-x:auto;padding-bottom:8px"></div>';
+let feed=document.getElementById('feed');home.insertBefore(div,feed)}
+window.loadHomeReels=async function(){try{
+let posts=await api('/rest/v1/posts?select=*&order=created_at.desc',{headers:headers(true)});
+let reels=posts.filter(p=>p.image_url&&(currentGenre==='All'||genreOf(p)===currentGenre||genreOf(p)==='All'));
+document.getElementById('homeReels').innerHTML=reels.length?reels.map(p=>{
+let media=p.media_type==='video'?'<video src="'+p.image_url+'" muted playsinline style="width:132px;height:220px;object-fit:cover;border-radius:18px"></video>':'<img src="'+p.image_url+'" style="width:132px;height:220px;object-fit:cover;border-radius:18px">';
+let u=profiles[p.user_id]||{};
+return '<div onclick="showPage(\'reels\')" style="flex:0 0 auto;cursor:pointer;position:relative">'+media+'<div style="position:absolute;left:8px;bottom:8px;color:#fff;font-weight:800;text-shadow:0 2px 8px #000">@'+esc(u.username||'user')+'<br><span style="color:#ffb27a">'+genreOf(p)+'</span></div></div>'}).join(''):'<div class="card">No reels in '+currentGenre+' yet. Upload a video and write #'+currentGenre.toLowerCase()+' in caption.</div>';
+}catch(e){}};
+const oldLoad=window.load;
+window.load=async function(){await oldLoad();loadHomeReels();filterHome()};
+// fullscreen reels page
+const oldShow=window.showPage;
+window.showPage=function(id){
+if(id==='reels'){
+document.querySelectorAll('.pill button').forEach(b=>b.classList.toggle('active',b.textContent.includes('Reels')));
+document.getElementById('home').classList.add('hidden');document.getElementById('profile').classList.add('hidden');
+let page=document.getElementById('extraPage');page.classList.remove('hidden');
+page.innerHTML='<h2>Reels</h2><p class="muted">Fullscreen Shorts. Swipe / scroll. Choose genre.</p>'+genreBar('genreBarReels')+'<div id="reelsBox" class="reelSnap">Loading reels...</div>';
+loadReels();return}
+return oldShow(id)};
+window.loadReels=async function(){try{
+let posts=await api('/rest/v1/posts?select=*&order=created_at.desc',{headers:headers(true)});
+let reels=posts.filter(p=>p.image_url&&(currentGenre==='All'||genreOf(p)===currentGenre||genreOf(p)==='All'));
+let box=document.getElementById('reelsBox');if(!box)return;
+box.innerHTML=reels.length?reels.map(p=>{
+let u=profiles[p.user_id]||{};
+let media=p.media_type==='video'?'<video src="'+p.image_url+'" controls autoplay muted loop playsinline></video>':'<img src="'+p.image_url+'">';
+return '<div class="reelItem">'+media+
+'<div class="reelActions">'+
+'<button onclick="reactPost(\''+p.id+'\',\'love\')" title="Love">❤️</button>'+
+'<button onclick="reactPost(\''+p.id+'\',\'fire\')" title="Fire">🔥</button>'+
+'<button onclick="reactPost(\''+p.id+'\',\'laugh\')" title="Laugh">😂</button>'+
+'<button onclick="reactPost(\''+p.id+'\',\'rocket\')" title="Rocket">🚀</button>'+
+'<button onclick="toggleSave(\''+p.id+'\')" title="Save">🔖</button>'+
+'<button onclick="sharePost()" title="Share">↗</button>'+
+'<button onclick="repostPost(\''+p.id+'\')" title="Repost">🔁</button>'+
+'</div><div class="reelMeta"><b>@'+esc(u.username||'user')+'</b> <span style="background:#ff6a00;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800">'+genreOf(p)+'</span><br>'+esc(p.caption||'')+'<br><span style="font-size:14px">👍 ❤️ 🔥 😂 😮 😢 😡 👎 👏 🚀</span></div></div>'}).join('')
+:'<div style="color:#fff;padding:28px"><h3>No '+currentGenre+' reels yet</h3><p>Upload a video on Home and write #'+currentGenre.toLowerCase()+' in the caption, it will appear here.</p></div>';
+}catch(e){document.getElementById('reelsBox').innerHTML='<div style="color:#fff;padding:24px">'+e.message+'</div>'}};
+let t=setInterval(()=>{if(typeof me!=='undefined'&&me){clearInterval(t);loadHomeReels()}},600);
+})();
+</script>
+
+<script>
+// v21 iphone share sheet shortcut
+(function(){
+const oldChoose=window.chooseOSByName;
+window.chooseOSByName=async function(name){
+if(name==='iPhone'&&/iPhone|iPad/i.test(navigator.userAgent)){
+document.querySelectorAll('#osButtons button').forEach(b=>b.style.background=b.textContent.includes('iPhone')?'#ff6a00':'#111');
+var help=document.getElementById('osHelp');
+help.innerHTML='<div style="text-align:center;font-size:19px;line-height:1.7"><b>iPhone / iPad</b><br>Apple blocks websites from adding automatically.<br>Opening Share sheet for you...<br><br>Then tap <b>Add to Home Screen</b> > <b>Add</b></div>';
+try{if(navigator.share){await navigator.share({title:'Social',text:'Add Social to Home Screen',url:location.href.split('?')[0]})}
+else{help.innerHTML+='<p>Open in Safari, tap Share ⬆️, Add to Home Screen, Add.</p>'}}
+catch(e){}
+return}
+return oldChoose(name)};
+})();
+</script>
+
+<script>
+// ===== Upgrade v27-v38 on top of original v26 =====
+// Social FINAL bundle v27-v30 - upload once
+
+// Social v27 enhancements - drop-in, no Supabase keys needed
+(function(){
+ const css=document.createElement('style');css.textContent=`
+ #v27bar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;gap:8px;width:min(560px,92vw)}
+ #v27q{flex:1;padding:12px 16px;border-radius:999px;border:1px solid #333;background:#111;color:#fff;font-size:16px}
+ #v27toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:999px;z-index:10000;display:none;font-weight:600}
+ .v27heart{position:absolute;font-size:90px;pointer-events:none;animation:v27pop .7s ease forwards;z-index:50}
+ @keyframes v27pop{0%{transform:scale(.4);opacity:0}40%{transform:scale(1.15);opacity:1}100%{transform:scale(1) translateY(-30px);opacity:0}}
+ `;document.head.appendChild(css);
+ const bar=document.createElement('div');bar.id='v27bar';
+ bar.innerHTML='<input id="v27q" placeholder="Search people, posts, reels, shop, AI, games...">';
+ document.body.appendChild(bar);
+ const toast=document.createElement('div');toast.id='v27toast';document.body.appendChild(toast);
+ window.socialToast=m=>{toast.textContent=m;toast.style.display='block';setTimeout(()=>toast.style.display='none',2200)};
+ const q=bar.querySelector('#v27q');
+ q.addEventListener('input',()=>{
+   const term=q.value.trim().toLowerCase();
+   document.querySelectorAll('article,.post,.card,.reel,[data-search]').forEach(el=>{
+     el.style.display=(!term||el.textContent.toLowerCase().includes(term))?'':'none';
+   });
+ });
+ q.addEventListener('keydown',e=>{if(e.key==='Enter')socialToast(q.value?('Searching: '+q.value):'Type to search Social')});
+ // Double-tap / double-click heart on media
+ document.addEventListener('dblclick',e=>{
+   const t=e.target.closest('img,video'); if(!t) return;
+   const r=t.getBoundingClientRect(),h=document.createElement('div');
+   h.className='v27heart';h.textContent='❤️';
+   h.style.left=(e.clientX-45)+'px';h.style.top=(e.clientY-45+window.scrollY)+'px';h.style.position='absolute';
+   document.body.appendChild(h);setTimeout(()=>h.remove(),750);socialToast('Liked');
+ });
+ // Keyboard: / focuses search, Esc clears
+ document.addEventListener('keydown',e=>{
+   if(e.key==='/'&&document.activeElement.tagName!=='INPUT'){e.preventDefault();q.focus()}
+   if(e.key==='Escape'){q.value='';q.dispatchEvent(new Event('input'))}
+ });
+ console.log('Social v27 loaded');
+})();
+
+
+
+// Social v28 Discover / Explore - drop-in
+(function(){
+ if(window.__socialV28) return; window.__socialV28=true;
+ const css=document.createElement('style');css.textContent=`
+ #v28btn{position:fixed;right:16px;bottom:96px;z-index:10001;background:linear-gradient(135deg,#7c3aed,#ec4899,#f59e0b);color:#fff;border:0;padding:14px 18px;border-radius:999px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer}
+ #v28{position:fixed;inset:0;z-index:10002;background:#050505;color:#fff;overflow:auto;display:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+ #v28.open{display:block}
+ .v28wrap{max-width:1100px;margin:0 auto;padding:18px 16px 90px}
+ .v28top{display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;background:rgba(5,5,5,.92);backdrop-filter:blur(12px);padding:12px 0;z-index:2}
+ .v28top h1{font-size:30px;margin:0}.v28top p{margin:4px 0 0;color:#aaa}
+ #v28close{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:700;cursor:pointer}
+ .v28tabs{display:flex;gap:8px;overflow:auto;padding:14px 0}
+ .v28tab{white-space:nowrap;background:#171717;color:#fff;border:1px solid #2a2a2a;padding:10px 16px;border-radius:999px;font-weight:700;cursor:pointer}
+ .v28tab.active{background:#fff;color:#000}
+ .v28grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+ .v28card{position:relative;aspect-ratio:1;background:#181818;border-radius:14px;overflow:hidden;cursor:pointer;border:1px solid #222}
+ .v28card.tall{aspect-ratio:.62;grid-row:span 2}
+ .v28card img,.v28card video{width:100%;height:100%;object-fit:cover;display:block}
+ .v28label{position:absolute;left:0;right:0;bottom:0;padding:26px 10px 10px;background:linear-gradient(transparent,rgba(0,0,0,.85));font-size:13px;font-weight:700;line-height:1.25}
+ .v28badge{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.65);padding:5px 8px;border-radius:999px;font-size:11px;font-weight:800}
+ .v28list{display:grid;gap:10px}
+ .v28row{display:flex;align-items:center;gap:12px;background:#141414;border:1px solid #242424;border-radius:18px;padding:14px}
+ .v28avatar{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899);display:grid;place-items:center;font-weight:900;font-size:20px;flex:0 0 auto}
+ .v28row b{display:block}.v28row span{color:#aaa;font-size:13px}
+ .v28follow{margin-left:auto;background:#0095f6;color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer}
+ .v28follow.on{background:#262626}
+ .v28rank{font-size:22px;font-weight:900;width:34px;text-align:center}
+ @media(max-width:640px){.v28grid{grid-template-columns:repeat(3,1fr);gap:3px}.v28card{border-radius:6px}.v28top h1{font-size:24px}}
+ `;document.head.appendChild(css);
+
+ const btn=document.createElement('button');btn.id='v28btn';btn.textContent='🔥 Discover';document.body.appendChild(btn);
+ const panel=document.createElement('div');panel.id='v28';document.body.appendChild(panel);
+
+ const ai=[['ChatGPT','AI chat, writing, coding'],['Claude','Long documents, coding'],['Gemini','Google AI, search, images'],['Perplexity','AI search with sources'],['Midjourney','AI images'],['Runway','AI video'],['ElevenLabs','AI voice'],['Suno','AI music']];
+ const games=[['Roblox','Multiplayer worlds'],['Fortnite','Battle royale multiplayer'],['Minecraft','Build and survive together'],['Call of Duty Mobile','Multiplayer shooter'],['PUBG Mobile','Battle royale'],['EA FC Mobile','Football multiplayer'],['Among Us','Party multiplayer'],['8 Ball Pool','Multiplayer pool']];
+ const shop=[['🎟️ Movie tickets','Cinema near you'],['🚌 Bus tickets','Travel by bus'],['🚆 Train tickets','Travel by train'],['✈️ Flight tickets','Fly anywhere'],['⚽ Match tickets','Football and events'],['🎤 Concert tickets','Live music']];
+ const people=[['Wayne Karimazondo','@wayneedwfy · Building Social','W']];
+
+ function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+ function mediaFromPage(){
+   const seen=new Set(),out=[];
+   document.querySelectorAll('img,video').forEach((m,i)=>{
+     const src=m.currentSrc||m.src||m.poster; if(!src||seen.has(src))return;
+     if(/icon|logo|avatar|profile/i.test(src))return;
+     seen.add(src);
+     const card=m.closest('article,.post,.card,.reel,section,div');
+     out.push({src,type:m.tagName.toLowerCase(),label:(card?card.textContent.trim().slice(0,70):'')||'Trending on Social',tall:i%5===0});
+   });
+   return out.slice(0,30);
+ }
+ function grid(items,empty){
+   if(!items.length) return '<div class="v28row"><div><b>'+empty+'</b><span>Post a photo or reel and it will appear here automatically.</span></div></div>';
+   return '<div class="v28grid">'+items.map((x,i)=>
+     '<div class="v28card '+(x.tall?'tall':'')+'" data-open="'+i+'"><span class="v28badge">#'+(i+1)+' Trending</span>'+
+     (x.type==='video'?'<video src="'+esc(x.src)+'" muted playsinline preload="metadata"></video>':'<img src="'+esc(x.src)+'" loading="lazy">')+
+     '<div class="v28label">'+esc(x.label)+'</div></div>').join('')+'</div>';
+ }
+ function ranked(list,action){
+   return '<div class="v28list">'+list.map((x,i)=>
+    '<div class="v28row"><div class="v28rank">'+(i+1)+'</div><div class="v28avatar">'+esc(x[0].replace(/[^A-Za-z0-9]/g,'').slice(0,1)||'S')+'</div><div><b>'+esc(x[0])+'</b><span>'+esc(x[1])+'</span></div><button class="v28follow" data-action="'+esc(action)+'">'+action+'</button></div>').join('')+'</div>';
+ }
+ function render(tab){
+   tab=tab||'Trending';
+   const media=mediaFromPage();
+   const reels=media.filter(x=>x.type==='video');
+   const posts=media.filter(x=>x.type!=='video');
+   let body='';
+   if(tab==='Trending') body=grid(media,'No trending media yet');
+   if(tab==='Reels') body=grid(reels.length?reels:media,'No reels yet');
+   if(tab==='Posts') body=grid(posts.length?posts:media,'No posts yet');
+   if(tab==='People') body='<div class="v28list">'+people.map(p=>'<div class="v28row"><div class="v28avatar">'+p[2]+'</div><div><b>'+p[0]+'</b><span>'+p[1]+'</span></div><button class="v28follow" data-follow>Follow</button></div>').join('')+'</div>';
+   if(tab==='Shop') body=ranked(shop,'Open');
+   if(tab==='AI') body=ranked(ai,'Open');
+   if(tab==='Games') body=ranked(games,'Play');
+   const tabs=['Trending','Reels','Posts','People','Shop','AI','Games'];
+   panel.innerHTML='<div class="v28wrap"><div class="v28top"><div><h1>🔥 Discover</h1><p>Trending on Social, ranked highest to lowest</p></div><button id="v28close">Close ✕</button></div>'+
+   '<div class="v28tabs">'+tabs.map(t=>'<button class="v28tab '+(t===tab?'active':'')+'" data-tab="'+t+'">'+t+'</button>').join('')+'</div>'+body+'</div>';
+   panel.querySelector('#v28close').onclick=()=>panel.classList.remove('open');
+   panel.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>render(b.dataset.tab));
+   panel.querySelectorAll('[data-follow]').forEach(b=>b.onclick=()=>{b.textContent=b.textContent==='Follow'?'Following':'Follow';b.classList.toggle('on');if(window.socialToast)socialToast(b.textContent)});
+   panel.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{if(window.socialToast)socialToast(b.textContent+' coming from Discover')});
+   panel.querySelectorAll('.v28card').forEach(c=>c.onclick=()=>{panel.classList.remove('open');window.scrollTo({top:0,behavior:'smooth'})});
+ }
+ btn.onclick=()=>{render('Trending');panel.classList.add('open')};
+ console.log('Social v28 Discover loaded');
+})();
+
+
+
+// Social v29 Stories + Live + Notifications + Create - drop-in
+(function(){
+ if(window.__socialV29)return; window.__socialV29=true;
+ const css=document.createElement('style');css.textContent=`
+ #v29bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:10003;display:flex;gap:8px;background:rgba(18,18,18,.92);backdrop-filter:blur(14px);border:1px solid #2b2b2b;padding:8px;border-radius:999px;box-shadow:0 12px 34px rgba(0,0,0,.45)}
+ #v29bar button{background:#242424;color:#fff;border:0;border-radius:999px;padding:11px 14px;font-weight:800;cursor:pointer;white-space:nowrap}
+ #v29bar button.main{background:linear-gradient(135deg,#7c3aed,#ec4899,#f59e0b)}
+ #v29{position:fixed;inset:0;z-index:10004;background:#050505;color:#fff;display:none;overflow:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+ #v29.open{display:block}.v29wrap{max-width:760px;margin:0 auto;padding:18px 16px 100px}
+ .v29top{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(5,5,5,.94);padding:12px 0;z-index:2}
+ .v29top h1{margin:0;font-size:28px}.v29top p{margin:4px 0 0;color:#aaa}
+ #v29close{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .v29stories{display:flex;gap:16px;overflow:auto;padding:16px 2px}
+ .v29story{text-align:center;cursor:pointer;flex:0 0 auto;width:76px}
+ .v29ring{width:72px;height:72px;border-radius:50%;padding:3px;background:conic-gradient(#f59e0b,#ec4899,#7c3aed,#f59e0b);margin:auto}
+ .v29ring div{width:100%;height:100%;border-radius:50%;background:#222;display:grid;place-items:center;font-weight:900;font-size:24px;border:3px solid #050505;box-sizing:border-box;overflow:hidden}
+ .v29ring img{width:100%;height:100%;object-fit:cover}
+ .v29story span{display:block;margin-top:7px;font-size:12px;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .v29card{background:#141414;border:1px solid #262626;border-radius:20px;padding:16px;margin:12px 0}
+ .v29card b{font-size:17px}.v29card p{color:#aaa;margin:6px 0 12px;line-height:1.45}
+ .v29btn{background:#0095f6;color:#fff;border:0;border-radius:12px;padding:11px 16px;font-weight:800;cursor:pointer;margin-right:8px}
+ .v29btn.ghost{background:#262626}.v29btn.live{background:#ff2e4d}
+ .v29input{width:100%;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #333;border-radius:14px;padding:13px 15px;font-size:16px;margin:8px 0}
+ .v29grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .v29create{background:#171717;border:1px solid #2a2a2a;color:#fff;border-radius:18px;padding:20px 14px;text-align:left;cursor:pointer}
+ .v29create b{display:block;font-size:17px;margin-top:8px}.v29create span{color:#aaa;font-size:13px}
+ .v29dot{display:inline-block;width:9px;height:9px;background:#ff2e4d;border-radius:50%;margin-left:6px}
+ #v29viewer{position:fixed;inset:0;z-index:10005;background:#000;display:none;color:#fff;font-family:system-ui,sans-serif}
+ #v29viewer.open{display:block}
+ #v29progress{position:absolute;top:14px;left:14px;right:14px;height:4px;background:rgba(255,255,255,.3);border-radius:99px;overflow:hidden;z-index:3}
+ #v29fill{height:100%;width:0;background:#fff}
+ #v29media{width:100%;height:100%;object-fit:contain;background:#000}
+ .v29vtop{position:absolute;top:30px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;z-index:3;text-shadow:0 2px 10px #000}
+ .v29vtop button{background:rgba(0,0,0,.5);color:#fff;border:0;border-radius:999px;padding:10px 14px;font-weight:800;cursor:pointer}
+ .v29reply{position:absolute;left:14px;right:14px;bottom:18px;display:flex;gap:8px;z-index:3}
+ .v29reply input{flex:1;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:999px;padding:13px 16px}
+ .v29reply button{background:#fff;color:#000;border:0;border-radius:999px;padding:0 18px;font-weight:900;cursor:pointer}
+ @media(max-width:560px){#v29bar{width:94vw;overflow:auto;justify-content:flex-start}#v29bar button{padding:10px 12px;font-size:13px}}
+ `;document.head.appendChild(css);
+
+ const bar=document.createElement('div');bar.id='v29bar';
+ bar.innerHTML='<button data-v29="stories">⭕ Stories</button><button data-v29="live">🔴 Live</button><button class="main" data-v29="create">＋ Create</button><button data-v29="notes">🔔 Alerts<span class="v29dot"></span></button>';
+ document.body.appendChild(bar);
+ const panel=document.createElement('div');panel.id='v29';document.body.appendChild(panel);
+ const viewer=document.createElement('div');viewer.id='v29viewer';document.body.appendChild(viewer);
+ let timer=null;
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+ function pageMedia(){
+  const seen=new Set(),out=[];
+  document.querySelectorAll('img,video').forEach(m=>{const src=m.currentSrc||m.src||m.poster;if(!src||seen.has(src)||/icon|logo/i.test(src))return;seen.add(src);out.push({src,type:m.tagName.toLowerCase()})});
+  return out.slice(0,12);
+ }
+ function shell(title,sub,body){
+  panel.innerHTML='<div class="v29wrap"><div class="v29top"><div><h1>'+title+'</h1><p>'+sub+'</p></div><button id="v29close">Close ✕</button></div>'+body+'</div>';
+  panel.classList.add('open');
+  panel.querySelector('#v29close').onclick=()=>panel.classList.remove('open');
+ }
+ function openStory(name,media){
+  panel.classList.remove('open');viewer.classList.add('open');
+  viewer.innerHTML='<div id="v29progress"><div id="v29fill"></div></div><div class="v29vtop"><b>'+esc(name)+'</b><button id="v29vx">✕</button></div>'+
+   (media&&media.type==='video'?'<video id="v29media" src="'+esc(media.src)+'" autoplay playsinline></video>':media?'<img id="v29media" src="'+esc(media.src)+'">':'<div id="v29media" style="display:grid;place-items:center;font-size:28px;font-weight:900;padding:30px;text-align:center">Building Social 🔥</div>')+
+   '<div class="v29reply"><input id="v29reply" placeholder="Reply to story..."><button id="v29send">Send</button></div>';
+  const fill=viewer.querySelector('#v29fill');let start=Date.now();
+  clearInterval(timer);timer=setInterval(()=>{const p=Math.min(100,(Date.now()-start)/50);fill.style.width=p+'%';if(p>=100)closeViewer()},50);
+  viewer.querySelector('#v29vx').onclick=closeViewer;
+  viewer.querySelector('#v29send').onclick=()=>{const v=viewer.querySelector('#v29reply').value.trim();if(v){toast('Story reply sent');closeViewer()}};
+ }
+ function closeViewer(){clearInterval(timer);viewer.classList.remove('open');viewer.innerHTML=''}
+
+ function stories(){
+  const media=pageMedia();
+  const people=[['Your story','＋',null],['wayneedwfy','W',media[0]],['Social','S',media[1]],['Trending','🔥',media[2]],['Reels','🎬',media[3]],['Shop','🛍️',media[4]],['AI','🤖',media[5]],['Games','🎮',media[6]]];
+  shell('⭕ Stories','Tap a ring to watch, reply inside the story',
+   '<div class="v29stories">'+people.map((p,i)=>'<div class="v29story" data-story="'+i+'"><div class="v29ring"><div>'+(p[2]&&p[2].type!=='video'?'<img src="'+esc(p[2].src)+'">':p[1])+'</div></div><span>'+p[0]+'</span></div>').join('')+'</div>'+
+   '<div class="v29card"><b>Add to your story</b><p>Photo, video, music, text, poll, question, location, link, GIF.</p><input class="v29input" id="v29storytext" placeholder="Write story text..."><button class="v29btn" id="v29addstory">Post story</button><button class="v29btn ghost" id="v29uploadstory">Upload photo/video</button></div>');
+  panel.querySelectorAll('[data-story]').forEach((el,i)=>el.onclick=()=>openStory(people[i][0],people[i][2]));
+  panel.querySelector('#v29addstory').onclick=()=>{localStorage.setItem('social_story',panel.querySelector('#v29storytext').value);toast('Story posted');openStory('Your story',null)};
+  panel.querySelector('#v29uploadstory').onclick=()=>pickFile('image/*,video/*','Story ready to upload');
+ }
+ function live(){
+  const rooms=JSON.parse(localStorage.getItem('social_live_rooms')||'[]');
+  shell('🔴 Live','Go live, join rooms, chat, gifts, co-host, battle',
+   '<div class="v29card"><b>Start your live</b><p>Title, genre, public/private, co-host invite, comments, reactions, gifts.</p><input class="v29input" id="v29livetitle" placeholder="Live title, e.g. Building Social live 🔥"><select class="v29input" id="v29livegenre"><option>Just chatting</option><option>Music</option><option>Gaming</option><option>Comedy</option><option>Sport</option><option>Education</option></select><button class="v29btn live" id="v29golive">🔴 Go Live</button></div>'+
+   '<div class="v29card"><b>Live now</b><p>'+(rooms.length?rooms.map(r=>'🔴 '+esc(r.title)+' · '+esc(r.genre)).join('<br>'):'No one is live yet. Be the first.')+'</p>'+(rooms.length?'<button class="v29btn" id="v29joinlive">Join live</button>':'')+'</div>');
+  panel.querySelector('#v29golive').onclick=()=>{
+    const title=panel.querySelector('#v29livetitle').value.trim()||'Wayne is live';
+    const genre=panel.querySelector('#v29livegenre').value;
+    rooms.unshift({title,genre,at:Date.now()});localStorage.setItem('social_live_rooms',JSON.stringify(rooms.slice(0,10)));
+    toast('You are LIVE 🔴');live();
+  };
+  const j=panel.querySelector('#v29joinlive');if(j)j.onclick=()=>toast('Joining live room');
+ }
+ function pickFile(accept,msg){
+  const input=document.createElement('input');input.type='file';input.accept=accept;
+  input.onchange=()=>{if(input.files[0])toast(msg+': '+input.files[0].name)};
+  input.click();
+ }
+ function create(){
+  const items=[['🖼️','Post','Photo, carousel, music'],['🎬','Reel','Video, genre, effects'],['⭕','Story','24 hours'],['🔴','Live','Stream now'],['🎵','Music','Song or audio'],['📄','File','Anything uploadable'],['🛍️','Sell','Shop listing or ticket'],['📊','Poll','Ask your followers']];
+  shell('＋ Create','Everything uploadable, in one place',
+   '<div class="v29grid">'+items.map((x,i)=>'<button class="v29create" data-create="'+i+'"><span style="font-size:28px">'+x[0]+'</span><b>'+x[1]+'</b><span>'+x[2]+'</span></button>').join('')+'</div>'+
+   '<div class="v29card"><b>Caption</b><p>Hashtags, mentions, location, people tag, music, audience.</p><input class="v29input" placeholder="Write a caption... #Social"><button class="v29btn" id="v29publish">Publish</button></div>');
+  const accepts=['image/*','video/*','image/*,video/*','','audio/*','*/*','image/*',''];
+  panel.querySelectorAll('[data-create]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.create;
+    if(items[i][1]==='Live')return live();
+    if(items[i][1]==='Story')return stories();
+    if(items[i][1]==='Poll')return toast('Poll creator opened');
+    pickFile(accepts[i],items[i][1]+' selected');
+  });
+  panel.querySelector('#v29publish').onclick=()=>toast('Published to Social 🔥');
+ }
+ function notes(){
+  const list=[['❤️','Reactions','Likes and extraordinary reactions on your posts'],['💬','Comments','New comments, replies, GIF and audio comments'],['👤','Followers','New followers and follow requests'],['↗️','Shares','Reposts, reshares and saves'],['🔴','Live','People you follow going live'],['✉️','Messages','Private chats and calls']];
+  shell('🔔 Notifications','Everything happening on your account',
+   list.map(x=>'<div class="v29card"><b>'+x[0]+' '+x[1]+'<span class="v29dot"></span></b><p>'+x[2]+'</p><button class="v29btn ghost" data-note>Open</button></div>').join('')+
+   '<button class="v29btn" id="v29read">Mark all as read</button>');
+  panel.querySelectorAll('[data-note]').forEach(b=>b.onclick=()=>toast('Opening notification'));
+  panel.querySelector('#v29read').onclick=()=>{panel.querySelectorAll('.v29dot').forEach(d=>d.remove());bar.querySelector('.v29dot')?.remove();toast('All caught up')};
+ }
+ bar.querySelectorAll('[data-v29]').forEach(b=>b.onclick=()=>({stories,live,create,notes}[b.dataset.v29])());
+ console.log('Social v29 loaded');
+})();
+
+
+
+// ===== Social v30 Messages + Calls + Profile + Settings + Install (FINAL) =====
+(function(){
+ if(window.__socialFinal)return; window.__socialFinal=true;
+ const css=document.createElement('style');css.textContent=`
+ #vfbar{position:fixed;left:12px;bottom:14px;z-index:10006;display:flex;flex-direction:column;gap:8px}
+ #vfbar button{background:rgba(20,20,20,.94);color:#fff;border:1px solid #333;border-radius:999px;padding:11px 14px;font-weight:800;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+ #vf{position:fixed;inset:0;z-index:10007;background:#050505;color:#fff;display:none;overflow:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+ #vf.open{display:block}.vfw{max-width:760px;margin:0 auto;padding:18px 16px 100px}
+ .vft{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(5,5,5,.94);padding:12px 0;z-index:2}
+ .vft h1{margin:0;font-size:28px}.vft p{margin:4px 0 0;color:#aaa}
+ #vfx{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .vfc{background:#141414;border:1px solid #262626;border-radius:20px;padding:16px;margin:12px 0}
+ .vfc p{color:#aaa;line-height:1.45}.vfb{background:#0095f6;color:#fff;border:0;border-radius:12px;padding:11px 16px;font-weight:800;cursor:pointer;margin:4px 6px 4px 0}
+ .vfb.g{background:#262626}.vfb.r{background:#ff2e4d}
+ .vfi{width:100%;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #333;border-radius:14px;padding:13px 15px;font-size:16px;margin:8px 0}
+ .vfrow{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #222;cursor:pointer}
+ .vfav{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899);display:grid;place-items:center;font-weight:900;flex:0 0 auto}
+ .vfrow span{color:#aaa;font-size:13px;display:block}
+ .vfchat{display:flex;flex-direction:column;gap:8px;min-height:300px;padding:10px 0}
+ .vfmsg{max-width:78%;padding:11px 14px;border-radius:20px;background:#262626;align-self:flex-start;line-height:1.35}
+ .vfmsg.me{background:#0095f6;align-self:flex-end}
+ .vfsend{display:flex;gap:8px;position:sticky;bottom:12px}.vfsend input{flex:1}
+ #vfvideo{width:100%;aspect-ratio:9/13;max-height:68vh;object-fit:cover;background:#111;border-radius:24px}
+ .vfstats{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:8px;margin:16px 0}
+ .vfstats b{display:block;font-size:19px}.vfstats span{color:#aaa;font-size:12px}
+ `;
+ document.head.appendChild(css);
+ const bar=document.createElement('div');bar.id='vfbar';
+ bar.innerHTML='<button data-vf="messages">✉️ Messages</button><button data-vf="profile">👤 Profile</button><button data-vf="install">⬇️ Install</button>';
+ document.body.appendChild(bar);
+ const panel=document.createElement('div');panel.id='vf';document.body.appendChild(panel);
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ let deferredInstall=null;
+ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e});
+ function shell(t,s,b){panel.innerHTML='<div class="vfw"><div class="vft"><div><h1>'+t+'</h1><p>'+s+'</p></div><button id="vfx">Close ✕</button></div>'+b+'</div>';panel.classList.add('open');panel.querySelector('#vfx').onclick=()=>{stopCam();panel.classList.remove('open')}}
+ function stopCam(){panel.querySelectorAll('video').forEach(v=>{if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop())})}
+
+ function messages(){
+  const chats=[['Wayne Karimazondo','@wayneedwfy · Building Social','W'],['Social Team','Welcome to Social 🔥','S'],['Live Room','Tap to join live chat','🔴']];
+  shell('✉️ Messages','Private chat, voice notes, GIF, photos, calls',
+   chats.map((c,i)=>'<div class="vfrow" data-chat="'+i+'"><div class="vfav">'+c[2]+'</div><div><b>'+c[0]+'</b><span>'+c[1]+'</span></div></div>').join(''));
+  panel.querySelectorAll('[data-chat]').forEach(r=>r.onclick=()=>chat(chats[+r.dataset.chat][0]));
+ }
+ function chat(name){
+  let msgs=JSON.parse(localStorage.getItem('social_chat_'+name)||'[{"t":"Hey 👋 Welcome to Social","me":false}]');
+  shell('✉️ '+esc(name),'Private chat · voice · video call',
+   '<div><button class="vfb g" id="vfvoice">📞 Voice call</button><button class="vfb" id="vfvid">🎥 Video call</button></div>'+
+   '<div class="vfchat" id="vfchat">'+msgs.map(m=>'<div class="vfmsg '+(m.me?'me':'')+'">'+esc(m.t)+'</div>').join('')+'</div>'+
+   '<div class="vfsend"><input class="vfi" id="vftext" placeholder="Message..."><button class="vfb" id="vfsend">Send</button></div>');
+  const send=()=>{const v=panel.querySelector('#vftext').value.trim();if(!v)return;msgs.push({t:v,me:true});localStorage.setItem('social_chat_'+name,JSON.stringify(msgs));chat(name)};
+  panel.querySelector('#vfsend').onclick=send;
+  panel.querySelector('#vftext').onkeydown=e=>{if(e.key==='Enter')send()};
+  panel.querySelector('#vfvoice').onclick=()=>call(name,false);
+  panel.querySelector('#vfvid').onclick=()=>call(name,true);
+ }
+ async function call(name,video){
+  shell(video?'🎥 Video call':'📞 Voice call',esc(name),
+   '<video id="vfvideo" autoplay playsinline muted></video><div class="vfc" style="text-align:center"><b id="vfstatus">Connecting...</b><p>Camera/mic permission may be asked.</p><button class="vfb g" id="vfmute">Mute</button><button class="vfb r" id="vfend">End call</button></div>');
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:video});
+   const v=panel.querySelector('#vfvideo');v.srcObject=stream;
+   panel.querySelector('#vfstatus').textContent='Connected · '+name;
+   panel.querySelector('#vfmute').onclick=e=>{stream.getAudioTracks().forEach(t=>t.enabled=!t.enabled);e.target.textContent=stream.getAudioTracks()[0]?.enabled?'Mute':'Unmute'};
+  }catch(e){panel.querySelector('#vfstatus').textContent='Camera/mic blocked or unavailable'}
+  panel.querySelector('#vfend').onclick=()=>{stopCam();messages();toast('Call ended')};
+ }
+ function profile(){
+  shell('👤 Wayne Karimazondo','@wayneedwfy · Building Social · Warsaw',
+   '<div style="text-align:center;padding:18px 0"><div class="vfav" style="width:96px;height:96px;font-size:38px;margin:auto">W</div><h2 style="margin:12px 0 4px">Wayne Karimazondo</h2><p style="color:#aaa;margin:0">Building Social, the social super-app 🔥</p></div>'+
+   '<div class="vfstats"><div><b>Posts</b><span>Your uploads</span></div><div><b>Reels</b><span>Videos</span></div><div><b>Followers</b><span>People</span></div><div><b>Following</b><span>People</span></div></div>'+
+   '<div class="vfc"><b>Edit profile</b><p>Name, username, bio, DP, cover photo, links, location.</p><input class="vfi" value="Wayne Karimazondo"><input class="vfi" value="@wayneedwfy"><input class="vfi" value="Building Social"><button class="vfb" id="vfsavep">Save profile</button><button class="vfb g" id="vfshare">Share profile</button></div>'+
+   '<div class="vfc"><b>Settings</b><p>Private account, notifications, blocked, saved, downloads, language, dark mode.</p><button class="vfb g" data-set>🔒 Privacy</button><button class="vfb g" data-set>🔔 Notifications</button><button class="vfb g" data-set>🔖 Saved</button><button class="vfb g" data-set>⬇️ Downloads</button></div>');
+  panel.querySelector('#vfsavep').onclick=()=>toast('Profile saved');
+  panel.querySelector('#vfshare').onclick=async()=>{const url=location.href;if(navigator.share)await navigator.share({title:'Wayne Karimazondo on Social',url});else{await navigator.clipboard.writeText(url);toast('Profile link copied')}};
+  panel.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>toast(b.textContent+' opened'));
+ }
+ function install(){
+  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/i.test(ua),android=/Android/i.test(ua);
+  shell('⬇️ Install Social','Add Social to your home screen, easy for everyone',
+   '<div class="vfc"><b>'+(ios?'iPhone / iPad':android?'Android':'Windows / Mac / Linux')+'</b><p>'+
+   (ios?'Tap Share ⬆️ at the bottom of Safari, then Add to Home Screen, then Add.':android?'Tap Install below, or Chrome menu ⋮ then Install app / Add to Home screen.':'Click Install below, or the install icon in Chrome address bar.')+
+   '</p><button class="vfb" id="vfinstall">⬇️ Install Social</button><button class="vfb g" id="vfcopy">Copy app link</button></div>'+
+   '<div class="vfc"><b>Choose your gadget</b><p>Android · iPhone/iPad · Windows · Mac · Linux · Browser</p>'+['Android','iPhone/iPad','Windows','Mac','Linux','Browser'].map(x=>'<button class="vfb g" data-os="'+x+'">'+x+'</button>').join('')+'</div>');
+  panel.querySelector('#vfinstall').onclick=async()=>{if(deferredInstall){deferredInstall.prompt();await deferredInstall.userChoice}else toast(ios?'Use Share → Add to Home Screen':'Use browser menu → Install app')};
+  panel.querySelector('#vfcopy').onclick=async()=>{await navigator.clipboard.writeText('https://wayneekarimazondo.github.io/Social-App/');toast('App link copied')};
+  panel.querySelectorAll('[data-os]').forEach(b=>b.onclick=()=>toast(b.dataset.os+' install selected'));
+ }
+ bar.querySelectorAll('[data-vf]').forEach(b=>b.onclick=()=>({messages,profile,install}[b.dataset.vf])());
+ console.log('Social FINAL loaded: v27+v28+v29+v30');
+})();
+
+// ===== Social v31 Long Videos + Streaming Platforms =====
+(function(){
+ if(window.__socialV31)return;window.__socialV31=true;
+ const css=document.createElement('style');css.textContent=`
+ #v31btn{position:fixed;left:12px;top:64px;z-index:10008;background:linear-gradient(135deg,#ff0000,#7c3aed);color:#fff;border:0;padding:12px 16px;border-radius:999px;font-weight:900;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+ #v31{position:fixed;inset:0;z-index:10009;background:#050505;color:#fff;display:none;overflow:auto;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+ #v31.open{display:block}.v31w{max-width:1100px;margin:0 auto;padding:18px 16px 100px}
+ .v31t{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(5,5,5,.94);padding:12px 0;z-index:2}
+ .v31t h1{margin:0;font-size:29px}.v31t p{margin:4px 0 0;color:#aaa}
+ #v31x{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .v31search{width:100%;box-sizing:border-box;background:#171717;color:#fff;border:1px solid #333;border-radius:999px;padding:14px 18px;font-size:16px;margin:12px 0}
+ .v31tabs{display:flex;gap:8px;overflow:auto;padding:8px 0 14px}
+ .v31tab{white-space:nowrap;background:#171717;color:#fff;border:1px solid #2b2b2b;padding:10px 15px;border-radius:999px;font-weight:800;cursor:pointer}
+ .v31tab.active{background:#fff;color:#000}
+ .v31grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+ .v31card{background:#141414;border:1px solid #262626;border-radius:20px;padding:18px;cursor:pointer}
+ .v31card:hover{border-color:#555}.v31icon{font-size:38px}.v31card b{display:block;font-size:18px;margin:10px 0 5px}
+ .v31card span{color:#aaa;font-size:13px;line-height:1.4;display:block}
+ .v31rank{float:right;background:#fff;color:#000;border-radius:999px;padding:4px 9px;font-weight:900;font-size:12px}
+ .v31watch{margin-top:14px;background:#ff0000;color:#fff;border:0;border-radius:12px;padding:10px 14px;font-weight:900;cursor:pointer}
+ .v31player{width:100%;aspect-ratio:16/9;border:0;border-radius:20px;background:#000;margin:12px 0}
+ `;
+ document.head.appendChild(css);
+ const btn=document.createElement('button');btn.id='v31btn';btn.textContent='▶️ Long Videos';document.body.appendChild(btn);
+ const panel=document.createElement('div');panel.id='v31';document.body.appendChild(panel);
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+
+ const platforms=[
+  // name, icon, desc, url, category
+  ['YouTube','▶️','Long videos, movies, podcasts, live, music','https://www.youtube.com','All'],
+  ['YouTube Movies','🎬','Rent and buy movies, free movies','https://www.youtube.com/movies','Movies'],
+  ['Netflix','🍿','Movies and series','https://www.netflix.com','Movies'],
+  ['Prime Video','📦','Amazon movies and series','https://www.primevideo.com','Movies'],
+  ['Disney+','🏰','Disney, Marvel, Star Wars, Pixar','https://www.disneyplus.com','Movies'],
+  ['Max','🎭','HBO movies and series','https://www.max.com','Movies'],
+  ['Apple TV+','🍎','Apple originals, movies, MLS','https://tv.apple.com','Movies'],
+  ['Hulu','🟢','Series and movies','https://www.hulu.com','Series'],
+  ['Paramount+','⛰️','Movies, series, sport','https://www.paramountplus.com','Movies'],
+  ['Peacock','🦚','NBC series, movies, sport','https://www.peacocktv.com','Series'],
+  ['Crunchyroll','🌸','Anime long videos and series','https://www.crunchyroll.com','Anime'],
+  ['Twitch','🟣','Live streaming, gaming, chatting','https://www.twitch.tv','Live'],
+  ['Kick','🟩','Live streaming','https://kick.com','Live'],
+  ['YouTube Live','🔴','Live streams and premieres','https://www.youtube.com/live','Live'],
+  ['Facebook Watch','👍','Long videos and live','https://www.facebook.com/watch','All'],
+  ['TikTok','🎵','Short and long videos, live','https://www.tiktok.com','All'],
+  ['Vimeo','🎥','Films and creators','https://vimeo.com','Movies'],
+  ['Dailymotion','▶️','Long videos and news','https://www.dailymotion.com','All'],
+  ['Rumble','🟢','Videos and live','https://rumble.com','All'],
+  ['Spotify Video','🎧','Podcasts with video, music','https://open.spotify.com','Podcasts'],
+  ['Tubi','🆓','Free movies and series','https://tubitv.com','Free'],
+  ['Pluto TV','🪐','Free live TV and movies','https://pluto.tv','Free'],
+  ['Plex','🟡','Free movies, TV, your library','https://www.plex.tv','Free'],
+  ['BBC iPlayer','🇬🇧','BBC shows and live TV','https://www.bbc.co.uk/iplayer','TV'],
+  ['Player.pl','🇵🇱','Polish TV, series, movies','https://player.pl','TV'],
+  ['Polsat Box Go','🇵🇱','Polish TV and sport','https://polsatboxgo.pl','TV'],
+  ['Canal+ Online','🇵🇱','Movies, series, sport in Poland','https://www.canalplus.com/pl','TV'],
+  ['SkyShowtime','⭐','Movies and series in Poland','https://www.skyshowtime.com/pl','Movies'],
+  ['Viaplay','⚽','Sport, movies, series','https://viaplay.pl','Sport'],
+  ['DAZN','🥊','Boxing, football, sport live','https://www.dazn.com','Sport'],
+  ['ESPN','🏀','Sport live and highlights','https://www.espn.com/watch','Sport'],
+  ['NBA','🏀','Basketball live and replays','https://www.nba.com/watch','Sport'],
+  ['FIFA+','⚽','Football matches and films','https://www.plus.fifa.com','Sport']
+ ];
+ const genres=['All','Movies','Series','Live','Anime','Sport','Podcasts','Free','TV','Action','Comedy','Adventure','Drama','Horror','Documentary','Music'];
+
+ function ytSearch(q){return 'https://www.youtube.com/results?search_query='+encodeURIComponent(q)}
+ function render(tab,q){
+  tab=tab||'All';q=(q||'').trim();
+  let list=platforms.filter(p=>(tab==='All'||['Action','Comedy','Adventure','Drama','Horror','Documentary','Music'].includes(tab)||p[4]===tab)&&(!q||(p[0]+p[2]+p[4]).toLowerCase().includes(q.toLowerCase())));
+  panel.innerHTML='<div class="v31w"><div class="v31t"><div><h1>▶️ Long Videos</h1><p>All video apps and streaming platforms, ranked highest to lowest</p></div><button id="v31x">Close ✕</button></div>'+
+  '<input class="v31search" id="v31q" placeholder="Search movies, series, anime, sport, podcasts..." value="'+q.replace(/"/g,'&quot;')+'">'+
+  '<div class="v31tabs">'+genres.map(g=>'<button class="v31tab '+(g===tab?'active':'')+'" data-tab="'+g+'">'+g+'</button>').join('')+'</div>'+
+  (q?'<button class="v31watch" id="v31yt">▶️ Watch "'+q.replace(/</g,'')+'" on YouTube</button> <button class="v31watch" style="background:#e50914" id="v31nf">🍿 Search Netflix</button> <button class="v31watch" style="background:#9146ff" id="v31tw">🟣 Search Twitch</button>':'')+
+  '<div class="v31grid" style="margin-top:14px">'+list.map((p,i)=>'<div class="v31card" data-url="'+p[3]+'"><span class="v31rank">#'+(i+1)+'</span><div class="v31icon">'+p[1]+'</div><b>'+p[0]+'</b><span>'+p[2]+'</span><span style="margin-top:6px">'+p[4]+'</span><button class="v31watch">Watch now</button></div>').join('')+'</div>'+
+  '<p style="color:#777;font-size:13px;margin-top:18px">Streaming platforms open in a new tab. Some need their own subscription or account.</p></div>';
+  panel.querySelector('#v31x').onclick=()=>panel.classList.remove('open');
+  panel.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>render(b.dataset.tab,q));
+  const input=panel.querySelector('#v31q');
+  input.onkeydown=e=>{if(e.key==='Enter')render(tab,input.value)};
+  input.oninput=()=>{clearTimeout(input._t);input._t=setTimeout(()=>{render(tab,input.value);const n=panel.querySelector('#v31q');n.focus();n.setSelectionRange(n.value.length,n.value.length)},450)};
+  panel.querySelectorAll('.v31card').forEach(c=>c.onclick=()=>window.open(c.dataset.url,'_blank'));
+  const yt=panel.querySelector('#v31yt');if(yt)yt.onclick=()=>window.open(ytSearch(q+' full movie long video'),'_blank');
+  const nf=panel.querySelector('#v31nf');if(nf)nf.onclick=()=>window.open('https://www.netflix.com/search?q='+encodeURIComponent(q),'_blank');
+  const tw=panel.querySelector('#v31tw');if(tw)tw.onclick=()=>window.open('https://www.twitch.tv/search?term='+encodeURIComponent(q),'_blank');
+ }
+ btn.onclick=()=>{render('All','');panel.classList.add('open')};
+ console.log('Social v31 Long Videos loaded');
+})();
+
+// ===== Social v32 Reels Fullscreen Swipe + Genres =====
+(function(){
+ if(window.__socialV32)return;window.__socialV32=true;
+ const css=document.createElement('style');css.textContent=`
+ #v32btn{position:fixed;right:16px;top:64px;z-index:10010;background:linear-gradient(135deg,#ec4899,#7c3aed);color:#fff;border:0;padding:12px 16px;border-radius:999px;font-weight:900;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+ #v32{position:fixed;inset:0;z-index:10011;background:#000;color:#fff;display:none;font-family:system-ui,sans-serif}
+ #v32.open{display:block}
+ #v32top{position:absolute;top:0;left:0;right:0;z-index:5;padding:14px;background:linear-gradient(rgba(0,0,0,.75),transparent)}
+ #v32top h1{margin:0;font-size:24px}
+ .v32genres{display:flex;gap:8px;overflow:auto;padding:12px 0 4px}
+ .v32genre{white-space:nowrap;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.35);padding:9px 14px;border-radius:999px;font-weight:800;cursor:pointer}
+ .v32genre.active{background:#fff;color:#000}
+ #v32feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}
+ #v32feed::-webkit-scrollbar{display:none}
+ .v32reel{height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;position:relative;display:grid;place-items:center;background:#000;overflow:hidden}
+ .v32reel video,.v32reel img{width:100%;height:100%;object-fit:cover}
+ .v32empty{padding:30px;text-align:center}.v32empty h2{font-size:30px}.v32empty p{color:#bbb;line-height:1.5}
+ .v32actions{position:absolute;right:12px;bottom:96px;z-index:4;display:flex;flex-direction:column;gap:16px;text-align:center}
+ .v32actions button{width:54px;height:54px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:24px;cursor:pointer}
+ .v32actions span{display:block;font-size:11px;font-weight:800;text-shadow:0 2px 8px #000}
+ .v32meta{position:absolute;left:14px;right:84px;bottom:28px;z-index:4;text-shadow:0 2px 12px #000}
+ .v32meta b{font-size:17px}.v32meta p{margin:6px 0;line-height:1.4}
+ #v32x{position:absolute;top:14px;right:14px;z-index:6;background:rgba(0,0,0,.55);color:#fff;border:0;border-radius:999px;padding:10px 14px;font-weight:900;cursor:pointer}
+ .v32heart{position:absolute;inset:0;display:grid;place-items:center;font-size:110px;pointer-events:none;animation:v32pop .7s ease forwards;z-index:5}
+ @keyframes v32pop{0%{transform:scale(.4);opacity:0}40%{transform:scale(1.15);opacity:1}100%{transform:scale(1);opacity:0}}
+ `;
+ document.head.appendChild(css);
+ const btn=document.createElement('button');btn.id='v32btn';btn.textContent='🎬 Reels';document.body.appendChild(btn);
+ const panel=document.createElement('div');panel.id='v32';document.body.appendChild(panel);
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+ const genres=['For You','Action','Comedy','Adventure','Dance','Music','Sport','Football','Gaming','Food','Travel','Fashion','Beauty','Tech','Education','Animals','Cars','Motivation','News','Live'];
+ let genre='For You';
+ function pageVideos(){
+  const seen=new Set(),out=[];
+  document.querySelectorAll('video').forEach(v=>{const src=v.currentSrc||v.src;if(src&&!seen.has(src)){seen.add(src);out.push(src)}});
+  return out;
+ }
+ function render(){
+  const vids=pageVideos();
+  const slides=vids.length?vids.map((src,i)=>({src,i})):[0,1,2].map(i=>({src:'',i}));
+  panel.innerHTML='<button id="v32x">✕</button><div id="v32top"><h1>🎬 Reels</h1><div class="v32genres">'+genres.map(g=>'<button class="v32genre '+(g===genre?'active':'')+'" data-g="'+g+'">'+g+'</button>').join('')+'</div></div>'+
+  '<div id="v32feed">'+slides.map(s=>'<section class="v32reel" data-i="'+s.i+'">'+
+    (s.src?'<video src="'+s.src+'" loop playsinline preload="metadata"></video>':'<div class="v32empty"><div style="font-size:64px">🎬</div><h2>'+genre+' Reels</h2><p>Upload a reel and it plays here fullscreen.<br>Swipe up for next, swipe down for previous.<br>Double-tap to like.</p></div>')+
+    '<div class="v32actions">'+
+    '<div><button data-act="like">❤️</button><span>Like</span></div>'+
+    '<div><button data-act="comment">💬</button><span>Comment</span></div>'+
+    '<div><button data-act="share">↗️</button><span>Share</span></div>'+
+    '<div><button data-act="repost">🔁</button><span>Repost</span></div>'+
+    '<div><button data-act="save">🔖</button><span>Save</span></div>'+
+    '<div><button data-act="react">😮</button><span>React</span></div></div>'+
+    '<div class="v32meta"><b>@wayneedwfy</b><p>'+genre+' · Building Social 🔥 #Social #Reels</p><span>🎵 Original audio · Social</span></div>'+
+  '</section>').join('')+'</div>';
+  panel.querySelector('#v32x').onclick=close;
+  panel.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{genre=b.dataset.g;render();toast(genre+' reels')});
+  panel.querySelectorAll('[data-act]').forEach(b=>b.onclick=e=>{
+    e.stopPropagation();const a=b.dataset.act;
+    if(a==='comment'&&window.openSocialComments)return window.openSocialComments('Reel · '+genre);
+    if(a==='react'&&window.openSocialReactions)return window.openSocialReactions('Reel · '+genre);
+    if(a==='share'&&navigator.share)navigator.share({title:'Social Reel',url:location.href}).catch(()=>{});
+    toast({like:'Liked ❤️',share:'Share opened',repost:'Reposted 🔁',save:'Saved 🔖'}[a]||a);
+  });
+  panel.querySelectorAll('.v32reel').forEach(r=>{
+    r.ondblclick=()=>{const h=document.createElement('div');h.className='v32heart';h.textContent='❤️';r.appendChild(h);setTimeout(()=>h.remove(),750);toast('Liked ❤️')};
+    const v=r.querySelector('video');if(v)r.onclick=()=>v.paused?v.play():v.pause();
+  });
+  observe();
+ }
+ let obs=null;
+ function observe(){
+  if(obs)obs.disconnect();
+  obs=new IntersectionObserver(es=>es.forEach(e=>{
+    const v=e.target.querySelector('video');if(!v)return;
+    if(e.intersectionRatio>.65)v.play().catch(()=>{});else v.pause();
+  }),{root:panel.querySelector('#v32feed'),threshold:[.65]});
+  panel.querySelectorAll('.v32reel').forEach(r=>obs.observe(r));
+ }
+ function close(){panel.querySelectorAll('video').forEach(v=>v.pause());panel.classList.remove('open')}
+ btn.onclick=()=>{render();panel.classList.add('open')};
+ document.addEventListener('keydown',e=>{
+  if(!panel.classList.contains('open'))return;
+  const feed=panel.querySelector('#v32feed');if(!feed)return;
+  if(e.key==='ArrowDown')feed.scrollBy({top:innerHeight,behavior:'smooth'});
+  if(e.key==='ArrowUp')feed.scrollBy({top:-innerHeight,behavior:'smooth'});
+  if(e.key==='Escape')close();
+ });
+ console.log('Social v32 Reels loaded');
+})();
+
+// ===== Social v33 Extraordinary Reactions + Rich Comments =====
+(function(){
+ if(window.__socialV33)return;window.__socialV33=true;
+ const css=document.createElement('style');css.textContent=`
+ #v33{position:fixed;inset:0;z-index:10012;background:rgba(0,0,0,.72);display:none;align-items:flex-end;justify-content:center;font-family:system-ui,sans-serif}
+ #v33.open{display:flex}
+ .v33sheet{background:#111;color:#fff;width:min(680px,100%);max-height:88dvh;overflow:auto;border-radius:26px 26px 0 0;padding:18px;box-sizing:border-box}
+ .v33sheet h2{margin:0 0 4px}.v33sheet p{color:#aaa}
+ .v33reactions{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+ .v33react{background:#1c1c1c;border:1px solid #2c2c2c;color:#fff;border-radius:18px;padding:14px 6px;cursor:pointer;font-weight:800}
+ .v33react span{display:block;font-size:30px;margin-bottom:6px}
+ .v33react.on{border-color:#ec4899;background:#2a1220}
+ .v33comment{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid #222}
+ .v33av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899);display:grid;place-items:center;font-weight:900;flex:0 0 auto}
+ .v33comment b{font-size:14px}.v33comment div div{color:#eee;line-height:1.4;margin-top:2px}
+ .v33tools{display:flex;gap:8px;overflow:auto;padding:10px 0}
+ .v33tools button{white-space:nowrap;background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:9px 13px;font-weight:800;cursor:pointer}
+ .v33box{display:flex;gap:8px;position:sticky;bottom:0;background:#111;padding:12px 0}
+ .v33box input{flex:1;background:#1c1c1c;color:#fff;border:1px solid #333;border-radius:999px;padding:13px 16px;font-size:16px}
+ .v33box button{background:#0095f6;color:#fff;border:0;border-radius:999px;padding:0 18px;font-weight:900;cursor:pointer}
+ #v33x{float:right;background:#222;color:#fff;border:0;border-radius:999px;padding:9px 13px;font-weight:900;cursor:pointer}
+ `;
+ document.head.appendChild(css);
+ const panel=document.createElement('div');panel.id='v33';document.body.appendChild(panel);
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const reactions=[['❤️','Love'],['🔥','Fire'],['😮','Wow'],['😂','Haha'],['😢','Sad'],['😡','Angry'],['👏','Clap'],['💯','100'],['🚀','Rocket'],['👑','King'],['💎','Diamond'],['⚡','Energy'],['🙏','Respect'],['🤯','Mind blown'],['🥰','Adore'],['👀','Watching']];
+ let current='Post';
+
+ window.openSocialReactions=function(title){
+  current=title||'Post';
+  panel.innerHTML='<div class="v33sheet"><button id="v33x">✕</button><h2>React</h2><p>'+esc(current)+' · not just likes</p><div class="v33reactions">'+
+   reactions.map(r=>'<button class="v33react" data-r="'+r[1]+'"><span>'+r[0]+'</span>'+r[1]+'</button>').join('')+'</div>'+
+   '<button class="v33react" style="width:100%" id="v33comments">💬 Open rich comments</button></div>';
+  panel.classList.add('open');
+  panel.querySelector('#v33x').onclick=close;
+  panel.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{panel.querySelectorAll('.v33react').forEach(x=>x.classList.remove('on'));b.classList.add('on');toast('Reacted '+b.textContent.trim())});
+  panel.querySelector('#v33comments').onclick=()=>window.openSocialComments(current);
+ };
+ window.openSocialComments=function(title){
+  current=title||'Post';
+  const key='social_comments_'+current;
+  let comments=JSON.parse(localStorage.getItem(key)||'[{"u":"wayneedwfy","t":"Building Social 🔥"}]');
+  panel.innerHTML='<div class="v33sheet"><button id="v33x">✕</button><h2>💬 Comments</h2><p>'+esc(current)+'</p>'+
+   '<div>'+comments.map(c=>'<div class="v33comment"><div class="v33av">'+esc(c.u.slice(0,1).toUpperCase())+'</div><div><b>@'+esc(c.u)+'</b><div>'+esc(c.t)+'</div></div></div>').join('')+'</div>'+
+   '<div class="v33tools">'+['😀 Emoji','🎞️ GIF','🎙️ Audio','🖼️ Photo','🎬 Video','📊 Poll','📍 Location','🔗 Link','@ Mention','# Hashtag'].map(t=>'<button data-tool="'+t+'">'+t+'</button>').join('')+'</div>'+
+   '<div class="v33box"><input id="v33text" placeholder="Add a comment..."><button id="v33send">Post</button></div></div>';
+  panel.classList.add('open');
+  panel.querySelector('#v33x').onclick=close;
+  panel.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{
+    const t=b.dataset.tool;
+    if(/Photo|Video|Audio/.test(t)){
+      const i=document.createElement('input');i.type='file';i.accept=t.includes('Photo')?'image/*':t.includes('Video')?'video/*':'audio/*';
+      i.onchange=()=>{if(i.files[0])add(t+' '+i.files[0].name)};i.click();
+    }else if(t.includes('Emoji'))add('😀🔥❤️');
+    else if(t.includes('GIF'))add('🎞️ GIF');
+    else toast(t+' opened');
+  });
+  function add(text){comments.push({u:'wayneedwfy',t:text});localStorage.setItem(key,JSON.stringify(comments));window.openSocialComments(current)}
+  const send=()=>{const v=panel.querySelector('#v33text').value.trim();if(v)add(v)};
+  panel.querySelector('#v33send').onclick=send;
+  panel.querySelector('#v33text').onkeydown=e=>{if(e.key==='Enter')send()};
+ };
+ function close(){panel.classList.remove('open')}
+ panel.onclick=e=>{if(e.target===panel)close()};
+
+ // Add React + Comment buttons under every post/card on Home
+ function enhance(){
+  document.querySelectorAll('article,.post,.card').forEach((el,i)=>{
+   if(el.dataset.v33)return;el.dataset.v33='1';
+   const bar=document.createElement('div');
+   bar.style.cssText='display:flex;gap:8px;padding:10px 0;flex-wrap:wrap';
+   bar.innerHTML='<button>😮 React</button><button>💬 Comment</button><button>🔁 Repost</button><button>↗️ Share</button><button>🔖 Save</button>';
+   bar.querySelectorAll('button').forEach(b=>{b.style.cssText='background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:9px 13px;font-weight:800;cursor:pointer'});
+   const title='Post '+(i+1);
+   bar.children[0].onclick=()=>window.openSocialReactions(title);
+   bar.children[1].onclick=()=>window.openSocialComments(title);
+   bar.children[2].onclick=()=>toast('Reposted 🔁');
+   bar.children[3].onclick=()=>navigator.share?navigator.share({title:'Social',url:location.href}).catch(()=>{}):toast('Link ready to share');
+   bar.children[4].onclick=()=>toast('Saved 🔖');
+   el.appendChild(bar);
+  });
+ }
+ setInterval(enhance,2000);enhance();
+ console.log('Social v33 Reactions + Rich Comments loaded');
+})();
+
+// ===== Social v34 Shop + Tickets + Checkout =====
+(function(){
+ if(window.__socialV34)return;window.__socialV34=true;
+ const css=document.createElement('style');css.textContent=`
+ #v34btn{position:fixed;right:16px;bottom:160px;z-index:10013;background:linear-gradient(135deg,#f59e0b,#ec4899);color:#fff;border:0;padding:12px 16px;border-radius:999px;font-weight:900;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+ #v34{position:fixed;inset:0;z-index:10014;background:#050505;color:#fff;display:none;overflow:auto;font-family:system-ui,sans-serif}
+ #v34.open{display:block}.v34w{max-width:1100px;margin:0 auto;padding:18px 16px 110px}
+ .v34t{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(5,5,5,.94);padding:12px 0;z-index:2}
+ .v34t h1{margin:0;font-size:29px}.v34t p{margin:4px 0 0;color:#aaa}
+ #v34x{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .v34search{width:100%;box-sizing:border-box;background:#171717;color:#fff;border:1px solid #333;border-radius:999px;padding:14px 18px;font-size:16px;margin:12px 0}
+ .v34tabs{display:flex;gap:8px;overflow:auto;padding:8px 0 14px}
+ .v34tab{white-space:nowrap;background:#171717;color:#fff;border:1px solid #2b2b2b;padding:10px 15px;border-radius:999px;font-weight:800;cursor:pointer}
+ .v34tab.active{background:#fff;color:#000}
+ .v34grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+ .v34card{background:#141414;border:1px solid #262626;border-radius:20px;padding:18px}
+ .v34icon{font-size:40px}.v34card b{display:block;font-size:17px;margin:10px 0 5px}
+ .v34card span{color:#aaa;font-size:13px;line-height:1.4;display:block}
+ .v34price{font-size:20px;font-weight:900;margin:12px 0}
+ .v34buy{background:#f59e0b;color:#000;border:0;border-radius:12px;padding:11px 15px;font-weight:900;cursor:pointer;margin-right:6px}
+ .v34ghost{background:#262626;color:#fff;border:0;border-radius:12px;padding:11px 15px;font-weight:800;cursor:pointer}
+ .v34input{width:100%;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #333;border-radius:14px;padding:13px 15px;font-size:16px;margin:7px 0}
+ .v34row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #222}
+ `;
+ document.head.appendChild(css);
+ const btn=document.createElement('button');btn.id='v34btn';btn.textContent='🛍️ Shop';document.body.appendChild(btn);
+ const panel=document.createElement('div');panel.id='v34';document.body.appendChild(panel);
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ // name, icon, desc, price PLN, category, buy/search url
+ const items=[
+  ['Movie tickets','🎟️','Cinema City, Multikino, Helios',25,'Tickets','https://www.cinema-city.pl'],
+  ['Bus tickets','🚌','FlixBus, PolskiBus, PKS',39,'Tickets','https://www.flixbus.pl'],
+  ['Train tickets','🚆','PKP Intercity, Koleje Mazowieckie',49,'Tickets','https://www.intercity.pl'],
+  ['Flight tickets','✈️','Ryanair, Wizz Air, LOT',149,'Tickets','https://www.ryanair.com'],
+  ['Football tickets','⚽','Legia, Premier League, Champions League',80,'Tickets','https://www.legia.com/bilety'],
+  ['Concert tickets','🎤','Live music and festivals',120,'Tickets','https://www.ticketmaster.pl'],
+  ['Theatre tickets','🎭','Theatre, comedy, shows',60,'Tickets','https://www.ebilet.pl'],
+  ['Hotel booking','🏨','Hotels and apartments',180,'Travel','https://www.booking.com'],
+  ['Sneakers','👟','Nike, Adidas, Jordan, New Balance',399,'Fashion','https://www.nike.com/pl'],
+  ['Hoodies & clothes','👕','Streetwear and fashion',149,'Fashion','https://www.zalando.pl'],
+  ['Phones','📱','iPhone, Samsung, Xiaomi',999,'Tech','https://www.apple.com/pl/iphone'],
+  ['Headphones','🎧','AirPods, Sony, JBL',299,'Tech','https://www.mediaexpert.pl'],
+  ['Gaming','🎮','PS5, Xbox, games, controllers',249,'Gaming','https://store.playstation.com'],
+  ['Food delivery','🍔','Glovo, Pyszne, Uber Eats',35,'Food','https://glovoapp.com/pl/pl/warsaw'],
+  ['Groceries','🛒','Biedronka, Lidl, Żabka delivery',80,'Food','https://www.zabka.pl'],
+  ['Beauty','💄','Skincare, perfume, makeup',79,'Beauty','https://www.sephora.pl'],
+  ['Home','🏠','Furniture and home',199,'Home','https://www.ikea.com/pl/pl'],
+  ['Sell on Social','💰','List your own product or ticket',0,'Sell','']
+ ];
+ const cats=['All','Tickets','Travel','Fashion','Tech','Gaming','Food','Beauty','Home','Sell','Cart'];
+ let cart=JSON.parse(localStorage.getItem('social_cart')||'[]');
+ function saveCart(){localStorage.setItem('social_cart',JSON.stringify(cart))}
+ function shell(body){
+  panel.innerHTML='<div class="v34w"><div class="v34t"><div><h1>🛍️ Shop</h1><p>Everything, including all tickets · Cart: '+cart.length+'</p></div><button id="v34x">Close ✕</button></div>'+body+'</div>';
+  panel.querySelector('#v34x').onclick=()=>panel.classList.remove('open');
+ }
+ function render(cat,q){
+  cat=cat||'All';q=(q||'').trim().toLowerCase();
+  if(cat==='Cart')return checkout();
+  const list=items.filter(x=>(cat==='All'||x[4]===cat)&&(!q||(x[0]+x[2]+x[4]).toLowerCase().includes(q)));
+  shell('<input class="v34search" id="v34q" placeholder="Search tickets, sneakers, phones, food..." value="'+esc(q)+'">'+
+  '<div class="v34tabs">'+cats.map(c=>'<button class="v34tab '+(c===cat?'active':'')+'" data-c="'+c+'">'+(c==='Cart'?'🛒 Cart ('+cart.length+')':c)+'</button>').join('')+'</div>'+
+  '<div class="v34grid">'+list.map(x=>{const i=items.indexOf(x);return '<div class="v34card"><div class="v34icon">'+x[1]+'</div><b>'+x[0]+'</b><span>'+x[2]+'</span><div class="v34price">'+(x[3]?x[3]+' zł':'Free to list')+'</div><button class="v34buy" data-add="'+i+'">Add to cart</button>'+(x[5]?'<button class="v34ghost" data-open="'+x[5]+'">Open shop</button>':'')+'</div>'}).join('')+'</div>');
+  panel.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>render(b.dataset.c,q));
+  panel.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{cart.push(items[+b.dataset.add]);saveCart();toast('Added to cart 🛒');render(cat,q)});
+  panel.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>window.open(b.dataset.open,'_blank'));
+  const input=panel.querySelector('#v34q');input.oninput=()=>{clearTimeout(input._t);input._t=setTimeout(()=>{render(cat,input.value);const n=panel.querySelector('#v34q');n.focus();n.setSelectionRange(n.value.length,n.value.length)},450)};
+ }
+ function checkout(){
+  const total=cart.reduce((s,x)=>s+x[3],0);
+  shell('<div class="v34tabs">'+cats.map(c=>'<button class="v34tab '+(c==='Cart'?'active':'')+'" data-c="'+c+'">'+c+'</button>').join('')+'</div>'+
+  (cart.length?cart.map((x,i)=>'<div class="v34row"><span>'+x[1]+' <b>'+x[0]+'</b></span><span>'+x[3]+' zł <button class="v34ghost" data-del="'+i+'">Remove</button></span></div>').join(''):'<p style="color:#aaa">Cart is empty. Add tickets or products first.</p>')+
+  '<div class="v34row"><b>Total</b><b>'+total+' zł</b></div>'+
+  '<h3>Checkout</h3><input class="v34input" id="v34name" placeholder="Full name" value="Wayne Karimazondo"><input class="v34input" id="v34email" placeholder="Email"><input class="v34input" placeholder="City / delivery address, Warsaw"><input class="v34input" placeholder="Date for tickets, e.g. 2027-01-10"><select class="v34input" id="v34pay"><option>BLIK</option><option>Card</option><option>Apple Pay</option><option>Google Pay</option><option>PayPo / later</option></select>'+
+  '<button class="v34buy" id="v34paybtn" style="width:100%;padding:16px">Pay '+total+' zł</button><p style="color:#777;font-size:13px">Demo checkout inside Social. Real payment and ticket delivery connect when Stripe/BLIK and seller accounts are added. Open shop buttons buy real tickets now on official sites.</p>');
+  panel.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>render(b.dataset.c,''));
+  panel.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{cart.splice(+b.dataset.del,1);saveCart();checkout()});
+  panel.querySelector('#v34paybtn').onclick=()=>{
+   if(!cart.length)return toast('Cart is empty');
+   const order={items:cart,total,at:new Date().toISOString(),pay:panel.querySelector('#v34pay').value};
+   localStorage.setItem('social_last_order',JSON.stringify(order));cart=[];saveCart();
+   shell('<div style="text-align:center;padding:50px 10px"><div style="font-size:70px">✅</div><h2>Order placed</h2><p style="color:#aaa">Total '+total+' zł · '+esc(order.pay)+'<br>Tickets and receipt would be sent to your email and Messages.</p><button class="v34buy" id="v34again">Continue shopping</button></div>');
+   panel.querySelector('#v34again').onclick=()=>render('All','');
+  };
+ }
+ btn.onclick=()=>{render('All','');panel.classList.add('open')};
+ console.log('Social v34 Shop loaded');
+})();
+
+// ===== Social v35 AI Hub + Games Playable Ranked =====
+(function(){
+ if(window.__socialV35)return;window.__socialV35=true;
+ const css=document.createElement('style');css.textContent=`
+ #v35btn{position:fixed;left:12px;top:118px;z-index:10015;background:linear-gradient(135deg,#06b6d4,#7c3aed);color:#fff;border:0;padding:12px 16px;border-radius:999px;font-weight:900;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+ #v35{position:fixed;inset:0;z-index:10016;background:#050505;color:#fff;display:none;overflow:auto;font-family:system-ui,sans-serif}
+ #v35.open{display:block}.v35w{max-width:1100px;margin:0 auto;padding:18px 16px 110px}
+ .v35t{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(5,5,5,.94);padding:12px 0;z-index:2}
+ .v35t h1{margin:0;font-size:29px}.v35t p{margin:4px 0 0;color:#aaa}
+ #v35x{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .v35search{width:100%;box-sizing:border-box;background:#171717;color:#fff;border:1px solid #333;border-radius:999px;padding:14px 18px;font-size:16px;margin:12px 0}
+ .v35tabs{display:flex;gap:8px;overflow:auto;padding:8px 0 14px}
+ .v35tab{white-space:nowrap;background:#171717;color:#fff;border:1px solid #2b2b2b;padding:10px 15px;border-radius:999px;font-weight:800;cursor:pointer}
+ .v35tab.active{background:#fff;color:#000}
+ .v35row{display:flex;align-items:center;gap:13px;background:#141414;border:1px solid #262626;border-radius:20px;padding:15px;margin:10px 0}
+ .v35rank{font-size:22px;font-weight:900;width:36px;text-align:center}
+ .v35icon{font-size:34px}.v35row b{display:block}.v35row span{color:#aaa;font-size:13px;line-height:1.4}
+ .v35open{margin-left:auto;background:#06b6d4;color:#000;border:0;border-radius:12px;padding:11px 15px;font-weight:900;cursor:pointer;white-space:nowrap}
+ .v35stars{color:#f59e0b;font-size:13px}
+ `;
+ document.head.appendChild(css);
+ const btn=document.createElement('button');btn.id='v35btn';btn.textContent='🤖 AI + Games';document.body.appendChild(btn);
+ const panel=document.createElement('div');panel.id='v35';document.body.appendChild(panel);
+ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const ai=[
+  ['ChatGPT','🤖','Chat, writing, coding, images, voice','https://chatgpt.com','Chat'],
+  ['Claude','🧠','Long documents, coding, writing','https://claude.ai','Chat'],
+  ['Gemini','✨','Google AI, search, images, video','https://gemini.google.com','Chat'],
+  ['Perplexity','🔎','AI search with sources','https://www.perplexity.ai','Search'],
+  ['Meta AI','🌀','Chat, images, help','https://www.meta.ai','Chat'],
+  ['Copilot','🪟','Microsoft AI, Office, coding','https://copilot.microsoft.com','Chat'],
+  ['DeepSeek','🐋','Chat and coding','https://chat.deepseek.com','Chat'],
+  ['Grok','𝕏','Chat, news, images','https://grok.com','Chat'],
+  ['Midjourney','🎨','Best AI images','https://www.midjourney.com','Image'],
+  ['Leonardo AI','🖼️','AI images and game art','https://leonardo.ai','Image'],
+  ['Ideogram','✍️','AI images with text, logos','https://ideogram.ai','Image'],
+  ['Runway','🎬','AI video generation','https://runwayml.com','Video'],
+  ['Pika','🎥','AI video and effects','https://pika.art','Video'],
+  ['ElevenLabs','🎙️','AI voice and dubbing','https://elevenlabs.io','Voice'],
+  ['Suno','🎵','AI songs and music','https://suno.com','Music'],
+  ['Udio','🎧','AI music','https://www.udio.com','Music'],
+  ['Cursor','💻','AI coding editor','https://cursor.com','Coding'],
+  ['Replit','🧑‍💻','Code and build apps with AI','https://replit.com','Coding'],
+  ['Gamma','📊','AI presentations and docs','https://gamma.app','Work'],
+  ['Canva AI','🎨','Design, posters, social posts','https://www.canva.com','Design']
+ ];
+ const games=[
+  ['Roblox','🧱','Multiplayer worlds, play in browser/app','https://www.roblox.com','Multiplayer'],
+  ['Fortnite','🏝️','Battle royale multiplayer','https://www.fortnite.com','Multiplayer'],
+  ['Minecraft','⛏️','Build, survive, realms','https://www.minecraft.net','Multiplayer'],
+  ['Poki','🕹️','Free browser games, no download','https://poki.com','Browser'],
+  ['CrazyGames','🎮','Free browser multiplayer games','https://www.crazygames.com','Browser'],
+  ['Miniclip','🏆','8 Ball Pool and browser games','https://www.miniclip.com','Browser'],
+  ['Chess.com','♟️','Play chess online multiplayer','https://www.chess.com/play/online','Multiplayer'],
+  ['Among Us','🚀','Party multiplayer','https://www.innersloth.com/games/among-us','Multiplayer'],
+  ['Fall Guys','👑','Party battle multiplayer','https://www.fallguys.com','Multiplayer'],
+  ['Rocket League','🚗','Football with cars multiplayer','https://www.rocketleague.com','Sport'],
+  ['EA FC','⚽','Football game','https://www.ea.com/games/ea-sports-fc','Sport'],
+  ['Call of Duty','🔫','Shooter multiplayer','https://www.callofduty.com','Shooter'],
+  ['Valorant','🎯','Tactical shooter multiplayer','https://playvalorant.com','Shooter'],
+  ['League of Legends','⚔️','MOBA multiplayer','https://www.leagueoflegends.com','Multiplayer'],
+  ['Genshin Impact','🌌','Anime adventure multiplayer','https://genshin.hoyoverse.com','Adventure'],
+  ['Geometry Dash','🔺','Rhythm platformer','https://www.robtopgames.com','Browser'],
+  ['Krunker','🎯','Browser FPS multiplayer','https://krunker.io','Browser'],
+  ['Shell Shockers','🥚','Browser shooter multiplayer','https://shellshock.io','Browser'],
+  ['Slither.io','🐍','Browser snake multiplayer','https://slither.io','Browser'],
+  ['Agar.io','🫧','Browser cells multiplayer','https://agar.io','Browser']
+ ];
+ const tabs=['AI All','Chat','Image','Video','Voice','Music','Coding','Design','Games All','Multiplayer','Browser','Sport','Shooter','Adventure'];
+ function render(tab,q){
+  tab=tab||'AI All';q=(q||'').trim().toLowerCase();
+  const isGames=tab.startsWith('Games')||['Multiplayer','Browser','Sport','Shooter','Adventure'].includes(tab);
+  let list=(isGames?games:ai).filter(x=>(tab.endsWith('All')||x[4]===tab)&&(!q||(x[0]+x[2]+x[4]).toLowerCase().includes(q)));
+  panel.innerHTML='<div class="v35w"><div class="v35t"><div><h1>🤖 AI + 🎮 Games</h1><p>Ranked highest rated to lowest · tap Open / Play</p></div><button id="v35x">Close ✕</button></div>'+
+  '<input class="v35search" id="v35q" placeholder="Search AI, games, coding, music, multiplayer..." value="'+esc(q)+'">'+
+  '<div class="v35tabs">'+tabs.map(t=>'<button class="v35tab '+(t===tab?'active':'')+'" data-t="'+t+'">'+t+'</button>').join('')+'</div>'+
+  list.map((x,i)=>'<div class="v35row"><div class="v35rank">'+(i+1)+'</div><div class="v35icon">'+x[1]+'</div><div><b>'+x[0]+'</b><span>'+x[2]+'</span><div class="v35stars">★★★★★ · '+x[4]+'</div></div><button class="v35open" data-url="'+x[3]+'">'+(isGames?'▶ Play':'Open')+'</button></div>').join('')+
+  '<p style="color:#777;font-size:13px">Opens official sites/apps in a new tab. Some games need download or account depending on your gadget.</p></div>';
+  panel.querySelector('#v35x').onclick=()=>panel.classList.remove('open');
+  panel.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>render(b.dataset.t,q));
+  panel.querySelectorAll('[data-url]').forEach(b=>b.onclick=()=>window.open(b.dataset.url,'_blank'));
+  const input=panel.querySelector('#v35q');input.oninput=()=>{clearTimeout(input._t);input._t=setTimeout(()=>{render(tab,input.value);const n=panel.querySelector('#v35q');n.focus();n.setSelectionRange(n.value.length,n.value.length)},450)};
+ }
+ btn.onclick=()=>{render('AI All','');panel.classList.add('open')};
+ console.log('Social v35 AI + Games loaded');
+})();
+
+
+// ===== Social v36 NEW Follow + Delete + Block/Report =====
+(function(){
+ if(window.__socialV36new)return;window.__socialV36new=true;
+ const css=document.createElement('style');css.textContent=`
+ #v36nbtn{position:fixed;left:12px;bottom:178px;z-index:10020;background:linear-gradient(135deg,#0095f6,#7c3aed);color:#fff;border:0;padding:12px 16px;border-radius:999px;font-weight:900;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+ #v36n{position:fixed;inset:0;z-index:10021;background:#050505;color:#fff;display:none;overflow:auto;font-family:system-ui,sans-serif}
+ #v36n.open{display:block}.v36nw{max-width:760px;margin:0 auto;padding:18px 16px 110px}
+ .v36nt{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(5,5,5,.94);padding:12px 0;z-index:2}
+ .v36nt h1{margin:0;font-size:28px}.v36nt p{margin:4px 0 0;color:#aaa}
+ #v36nx{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .v36ntabs{display:flex;gap:8px;overflow:auto;padding:12px 0}
+ .v36ntab{white-space:nowrap;background:#171717;color:#fff;border:1px solid #2b2b2b;padding:10px 15px;border-radius:999px;font-weight:800;cursor:pointer}
+ .v36ntab.active{background:#fff;color:#000}
+ .v36nrow{display:flex;align-items:center;gap:12px;background:#141414;border:1px solid #262626;border-radius:20px;padding:15px;margin:10px 0}
+ .v36nav{width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899);display:grid;place-items:center;font-weight:900;font-size:20px;flex:0 0 auto}
+ .v36nrow b{display:block}.v36nrow span{color:#aaa;font-size:13px}
+ .v36nbtn2{margin-left:auto;background:#0095f6;color:#fff;border:0;border-radius:12px;padding:10px 14px;font-weight:900;cursor:pointer;white-space:nowrap}
+ .v36nbtn2.on{background:#262626}.v36nbtn2.red{background:#ff2e4d}.v36nbtn2.ghost{background:#262626}
+ .v36ncard{background:#141414;border:1px solid #262626;border-radius:20px;padding:16px;margin:12px 0}
+ .v36ncard p{color:#aaa;line-height:1.45}
+ .v36ninput{width:100%;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #333;border-radius:14px;padding:13px 15px;font-size:16px;margin:7px 0}
+ .v36nmenu{position:fixed;inset:0;z-index:10022;background:rgba(0,0,0,.72);display:none;align-items:flex-end;justify-content:center;font-family:system-ui,sans-serif}
+ .v36nmenu.open{display:flex}
+ .v36nsheet{background:#161616;color:#fff;width:min(560px,100%);border-radius:26px 26px 0 0;padding:14px;box-sizing:border-box}
+ .v36nsheet button{width:100%;background:#222;color:#fff;border:0;border-radius:16px;padding:16px;margin:6px 0;font-weight:900;font-size:16px;cursor:pointer;text-align:left}
+ .v36nsheet button.red{color:#ff4d6d}
+ `;
+ document.head.appendChild(css);
+ const btn=document.createElement('button');btn.id='v36nbtn';btn.textContent='👥 Follow';document.body.appendChild(btn);
+ const panel=document.createElement('div');panel.id='v36n';document.body.appendChild(panel);
+ const menu=document.createElement('div');menu.className='v36nmenu';document.body.appendChild(menu);
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const people=[
+  ['Wayne Karimazondo','wayneedwfy','Building Social · Warsaw','W'],
+  ['Social','social','Official Social account','S'],
+  ['Social Live','sociallive','Live rooms and creators','🔴'],
+  ['Social Shop','socialshop','Tickets and shopping','🛍️'],
+  ['Social AI','socialai','AI tools ranked','🤖'],
+  ['Social Games','socialgames','Games ranked','🎮']
+ ];
+ let following=JSON.parse(localStorage.getItem('social_following')||'["social"]');
+ let blocked=JSON.parse(localStorage.getItem('social_blocked')||'[]');
+ let muted=JSON.parse(localStorage.getItem('social_muted')||'[]');
+ let reports=JSON.parse(localStorage.getItem('social_reports')||'[]');
+ const save=()=>{localStorage.setItem('social_following',JSON.stringify(following));localStorage.setItem('social_blocked',JSON.stringify(blocked));localStorage.setItem('social_muted',JSON.stringify(muted));localStorage.setItem('social_reports',JSON.stringify(reports))};
+
+ function shell(tab,body){
+  const tabs=['People','Following','Followers','Blocked','Safety'];
+  panel.innerHTML='<div class="v36nw"><div class="v36nt"><div><h1>👥 Follow</h1><p>Following '+following.length+' · Blocked '+blocked.length+' · Reports '+reports.length+'</p></div><button id="v36nx">Close ✕</button></div>'+
+  '<div class="v36ntabs">'+tabs.map(t=>'<button class="v36ntab '+(t===tab?'active':'')+'" data-t="'+t+'">'+t+'</button>').join('')+'</div>'+body+'</div>';
+  panel.querySelector('#v36nx').onclick=()=>panel.classList.remove('open');
+  panel.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>render(b.dataset.t));
+ }
+ function personRow(p){
+  const isF=following.includes(p[1]),isB=blocked.includes(p[1]);
+  return '<div class="v36nrow"><div class="v36nav">'+p[3]+'</div><div><b>'+p[0]+'</b><span>@'+p[1]+' · '+p[2]+'</span></div>'+
+  '<button class="v36nbtn2 '+(isF?'on':'')+'" data-follow="'+p[1]+'">'+(isB?'Blocked':isF?'Following':'Follow')+'</button>'+
+  '<button class="v36nbtn2 ghost" data-menu="'+p[1]+'">•••</button></div>';
+ }
+ function render(tab){
+  tab=tab||'People';
+  if(tab==='People')shell(tab,people.filter(p=>!blocked.includes(p[1])).map(personRow).join(''));
+  if(tab==='Following')shell(tab,people.filter(p=>following.includes(p[1])).map(personRow).join('')||'<div class="v36ncard"><b>Not following anyone yet</b><p>Follow people from People tab.</p></div>');
+  if(tab==='Followers')shell(tab,'<div class="v36ncard"><b>Followers</b><p>People who follow @wayneedwfy will show here when Supabase follows table is connected.</p></div>'+people.slice(0,3).map(personRow).join(''));
+  if(tab==='Blocked')shell(tab,people.filter(p=>blocked.includes(p[1])).map(p=>'<div class="v36nrow"><div class="v36nav">'+p[3]+'</div><div><b>'+p[0]+'</b><span>@'+p[1]+' · Blocked</span></div><button class="v36nbtn2 ghost" data-unblock="'+p[1]+'">Unblock</button></div>').join('')||'<div class="v36ncard"><b>No blocked accounts</b><p>Blocked people cannot message, comment, or see your profile.</p></div>');
+  if(tab==='Safety')shell(tab,
+   '<div class="v36ncard"><b>🔒 Private account</b><p>Only approved followers see your posts, reels and stories.</p><button class="v36nbtn2" data-toggle="private">'+(localStorage.getItem('social_private')==='1'?'Private ON':'Make private')+'</button></div>'+
+   '<div class="v36ncard"><b>👥 Close friends</b><p>Share stories only with close friends.</p><button class="v36nbtn2 ghost" data-toggle="close">Manage close friends</button></div>'+
+   '<div class="v36ncard"><b>🚩 Reports</b><p>'+reports.length+' report(s) sent. Spam, harassment, fake account, copyright, violence.</p></div>'+
+   '<div class="v36ncard"><b>🔇 Muted</b><p>'+(muted.length?muted.map(x=>'@'+esc(x)).join(', '):'No muted accounts')+'</p></div>');
+  panel.querySelectorAll('[data-follow]').forEach(b=>b.onclick=()=>{
+   const u=b.dataset.follow;if(blocked.includes(u))return toast('Unblock first');
+   following=following.includes(u)?following.filter(x=>x!==u):[...following,u];save();toast(following.includes(u)?'Following @'+u:'Unfollowed @'+u);render(tab);
+  });
+  panel.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>openMenu(b.dataset.menu));
+  panel.querySelectorAll('[data-unblock]').forEach(b=>b.onclick=()=>{blocked=blocked.filter(x=>x!==b.dataset.unblock);save();toast('Unblocked');render(tab)});
+  panel.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{
+   if(b.dataset.toggle==='private'){const on=localStorage.getItem('social_private')==='1';localStorage.setItem('social_private',on?'0':'1');toast(on?'Account public':'Account private 🔒');render(tab)}
+   else toast('Close friends opened');
+  });
+ }
+ function openMenu(username){
+  const p=people.find(x=>x[1]===username)||[username,username,'','?'];
+  menu.innerHTML='<div class="v36nsheet"><div style="text-align:center;padding:8px"><b>'+esc(p[0])+'</b><div style="color:#aaa">@'+esc(username)+'</div></div>'+
+  '<button data-a="profile">👤 View profile</button><button data-a="message">✉️ Message</button><button data-a="mute">🔇 '+(muted.includes(username)?'Unmute':'Mute')+'</button>'+
+  '<button data-a="block" class="red">🚫 '+(blocked.includes(username)?'Unblock':'Block')+' @'+esc(username)+'</button>'+
+  '<button data-a="report" class="red">🚩 Report account</button><button data-a="cancel">Cancel</button></div>';
+  menu.classList.add('open');
+  menu.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
+   const a=b.dataset.a;menu.classList.remove('open');
+   if(a==='mute'){muted=muted.includes(username)?muted.filter(x=>x!==username):[...muted,username];save();toast('Mute updated')}
+   if(a==='block'){blocked=blocked.includes(username)?blocked.filter(x=>x!==username):[...blocked,username];following=following.filter(x=>x!==username);save();toast(blocked.includes(username)?'Blocked @'+username:'Unblocked @'+username);render('People')}
+   if(a==='report')report(username);
+   if(a==='profile'||a==='message')toast(a==='profile'?'Opening @'+username:'Opening chat with @'+username);
+  });
+ }
+ function report(target){
+  menu.innerHTML='<div class="v36nsheet"><div style="text-align:center;padding:8px"><b>🚩 Report '+esc(target)+'</b><div style="color:#aaa">Why are you reporting?</div></div>'+
+  ['Spam','Harassment or bullying','Fake account','Copyright','Violence or danger','Scam or fraud','Other'].map(r=>'<button data-r="'+r+'">'+r+'</button>').join('')+'<button data-r="">Cancel</button></div>';
+  menu.classList.add('open');
+  menu.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{menu.classList.remove('open');if(b.dataset.r){reports.push({target,reason:b.dataset.r,at:Date.now()});save();toast('Report sent 🚩 Thank you')}});
+ }
+ menu.onclick=e=>{if(e.target===menu)menu.classList.remove('open')};
+ btn.onclick=()=>{render('People');panel.classList.add('open')};
+
+ // Add ••• menu to every post: delete own, edit, report, block, copy link
+ function enhance(){
+  document.querySelectorAll('article,.post,.card').forEach((el,i)=>{
+   if(el.dataset.v36n)return;el.dataset.v36n='1';
+   const b=document.createElement('button');b.textContent='•••';
+   b.style.cssText='float:right;background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:7px 12px;font-weight:900;cursor:pointer;margin:8px';
+   b.onclick=()=>{
+    menu.innerHTML='<div class="v36nsheet"><div style="text-align:center;padding:8px"><b>Post options</b></div>'+
+    '<button data-p="delete" class="red">🗑️ Delete my post/reel</button><button data-p="edit">✏️ Edit caption</button><button data-p="pin">📌 Pin to profile</button>'+
+    '<button data-p="copy">🔗 Copy link</button><button data-p="report" class="red">🚩 Report post</button><button data-p="block" class="red">🚫 Block account</button><button data-p="cancel">Cancel</button></div>';
+    menu.classList.add('open');
+    menu.querySelectorAll('[data-p]').forEach(x=>x.onclick=async()=>{
+     const a=x.dataset.p;menu.classList.remove('open');
+     if(a==='delete'){if(confirm('Delete this post/reel permanently?')){el.remove();toast('Deleted 🗑️')}}
+     if(a==='edit'){const cap=prompt('Edit caption');if(cap)toast('Caption updated')}
+     if(a==='pin')toast('Pinned to profile 📌');
+     if(a==='copy'){try{await navigator.clipboard.writeText(location.href)}catch(e){}toast('Link copied')}
+     if(a==='report')report('post '+(i+1));
+     if(a==='block')openMenu('wayneedwfy');
+    });
+   };
+   el.prepend(b);
+  });
+ }
+ setInterval(enhance,2000);enhance();
+ window.openSocialFollow=()=>{render('People');panel.classList.add('open')};
+ console.log('Social v36 NEW Follow/Delete/Block loaded');
+})();
+
+// ===== Social v37 Map + Businesses + Money Plans =====
+(function(){
+ if(window.__socialV37)return;window.__socialV37=true;
+ const css=document.createElement('style');css.textContent=`
+ #v37btn{position:fixed;right:16px;bottom:224px;z-index:10023;background:linear-gradient(135deg,#22c55e,#06b6d4);color:#fff;border:0;padding:12px 16px;border-radius:999px;font-weight:900;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+ #v37{position:fixed;inset:0;z-index:10024;background:#050505;color:#fff;display:none;overflow:auto;font-family:system-ui,sans-serif}
+ #v37.open{display:block}.v37w{max-width:1100px;margin:0 auto;padding:18px 16px 110px}
+ .v37t{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(5,5,5,.94);padding:12px 0;z-index:2}
+ .v37t h1{margin:0;font-size:29px}.v37t p{margin:4px 0 0;color:#aaa}
+ #v37x{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .v37map{height:320px;border-radius:24px;background:linear-gradient(135deg,#0f2a1d,#123524 40%,#1d4ed8);position:relative;overflow:hidden;border:1px solid #2b2b2b;margin:12px 0}
+ .v37map:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 46px,rgba(255,255,255,.14) 47px),repeating-linear-gradient(90deg,transparent 0 46px,rgba(255,255,255,.14) 47px)}
+ .v37pin{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#000;border:0;border-radius:999px;padding:8px 11px;font-weight:900;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35);white-space:nowrap}
+ .v37you{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);background:#0095f6;border:4px solid #fff;width:22px;height:22px;border-radius:50%}
+ .v37search{width:100%;box-sizing:border-box;background:#171717;color:#fff;border:1px solid #333;border-radius:999px;padding:14px 18px;font-size:16px;margin:10px 0}
+ .v37tabs{display:flex;gap:8px;overflow:auto;padding:8px 0 14px}
+ .v37tab{white-space:nowrap;background:#171717;color:#fff;border:1px solid #2b2b2b;padding:10px 15px;border-radius:999px;font-weight:800;cursor:pointer}
+ .v37tab.active{background:#fff;color:#000}
+ .v37grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+ .v37card{background:#141414;border:1px solid #262626;border-radius:20px;padding:18px}
+ .v37card.featured{border-color:#f59e0b;background:linear-gradient(180deg,#241a08,#141414)}
+ .v37icon{font-size:38px}.v37card b{display:block;font-size:18px;margin:9px 0 4px}
+ .v37card span{color:#aaa;font-size:13px;line-height:1.45;display:block}
+ .v37badge{display:inline-block;background:#f59e0b;color:#000;border-radius:999px;padding:4px 9px;font-weight:900;font-size:12px}
+ .v37btn2{background:#22c55e;color:#000;border:0;border-radius:12px;padding:11px 14px;font-weight:900;cursor:pointer;margin:12px 6px 0 0}
+ .v37ghost{background:#262626;color:#fff;border:0;border-radius:12px;padding:11px 14px;font-weight:800;cursor:pointer;margin-top:12px}
+ .v37input{width:100%;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #333;border-radius:14px;padding:13px 15px;font-size:16px;margin:7px 0}
+ .v37plan{background:#141414;border:1px solid #2b2b2b;border-radius:22px;padding:20px}
+ .v37plan.hot{border-color:#f59e0b}.v37price{font-size:34px;font-weight:900;margin:8px 0}
+ .v37plan li{color:#ccc;margin:7px 0}
+ `;
+ document.head.appendChild(css);
+ const btn=document.createElement('button');btn.id='v37btn';btn.textContent='🗺️ Map';document.body.appendChild(btn);
+ const panel=document.createElement('div');panel.id='v37';document.body.appendChild(panel);
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const starter=[
+  ['Your Business Here','🏪','Add your shop, restaurant, barber, club','Warsaw','All',1],
+  ['Barber','💈','Haircut, beard, walk-ins','Warsaw Centrum','Barber',0],
+  ['Restaurant','🍔','Food, menu, delivery','Warsaw','Food',0],
+  ['Clothing Shop','👕','Fashion and sneakers','Warsaw','Shop',0],
+  ['Club / Party','🎉','Events and tickets','Warsaw','Nightlife',0],
+  ['Phone Repair','📱','Screen, battery, accessories','Warsaw','Services',0]
+ ];
+ let businesses=JSON.parse(localStorage.getItem('social_businesses')||'[]');
+ const cats=['All','Food','Barber','Beauty','Shop','Nightlife','Services','Gym','Tickets','Add Business','Plans'];
+ function all(){return [...businesses,...starter]}
+ function shell(tab,body){
+  panel.innerHTML='<div class="v37w"><div class="v37t"><div><h1>🗺️ Social Map</h1><p>Businesses near you in Warsaw · Add yours free</p></div><button id="v37x">Close ✕</button></div>'+
+  '<div class="v37tabs">'+cats.map(c=>'<button class="v37tab '+(c===tab?'active':'')+'" data-c="'+c+'">'+c+'</button>').join('')+'</div>'+body+'</div>';
+  panel.querySelector('#v37x').onclick=()=>panel.classList.remove('open');
+  panel.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>render(b.dataset.c,''));
+ }
+ function render(cat,q){
+  cat=cat||'All';q=(q||'').toLowerCase();
+  if(cat==='Add Business')return addBusiness();
+  if(cat==='Plans')return plans();
+  const list=all().filter(x=>(cat==='All'||x[4]===cat||x[4]==='All')&&(!q||(x[0]+x[2]+x[3]+x[4]).toLowerCase().includes(q)));
+  const pins=list.slice(0,6).map((x,i)=>'<button class="v37pin" style="left:'+(18+i*13)+'%;top:'+(30+(i%3)*22)+'%" data-pin="'+esc(x[0])+'">'+x[1]+' '+esc(x[0])+'</button>').join('');
+  shell(cat,'<div class="v37map"><div class="v37you"></div>'+pins+'</div>'+
+  '<input class="v37search" id="v37q" placeholder="Search barber, food, shop, club near me..." value="'+esc(q)+'">'+
+  '<div class="v37grid">'+list.map(x=>'<div class="v37card '+(x[5]?'featured':'')+'">'+(x[5]?'<span class="v37badge">⭐ Featured</span>':'')+'<div class="v37icon">'+x[1]+'</div><b>'+esc(x[0])+'</b><span>'+esc(x[2])+'</span><span>📍 '+esc(x[3])+' · '+esc(x[4])+'</span>'+
+  '<button class="v37btn2" data-dir="'+esc(x[0]+' '+x[3])+'">Directions</button><button class="v37ghost" data-msg="'+esc(x[0])+'">Message</button><button class="v37ghost" data-call>Call</button></div>').join('')+'</div>');
+  panel.querySelectorAll('[data-pin]').forEach(b=>b.onclick=()=>toast(b.dataset.pin));
+  panel.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>window.open('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(b.dataset.dir),'_blank'));
+  panel.querySelectorAll('[data-msg]').forEach(b=>b.onclick=()=>toast('Opening chat with '+b.dataset.msg));
+  panel.querySelectorAll('[data-call]').forEach(b=>b.onclick=()=>toast('Call business'));
+  const input=panel.querySelector('#v37q');input.oninput=()=>{clearTimeout(input._t);input._t=setTimeout(()=>{render(cat,input.value);const n=panel.querySelector('#v37q');n.focus();n.setSelectionRange(n.value.length,n.value.length)},450)};
+ }
+ function addBusiness(){
+  shell('Add Business','<div class="v37card"><b style="font-size:22px">Add my business free</b><span>Show on Social Map, Discover and Shop. Customers tap directions, call, message.</span>'+
+  '<input class="v37input" id="v37name" placeholder="Business name"><select class="v37input" id="v37cat"><option>Food</option><option>Barber</option><option>Beauty</option><option>Shop</option><option>Nightlife</option><option>Services</option><option>Gym</option><option>Tickets</option></select>'+
+  '<input class="v37input" id="v37addr" placeholder="Address, Warsaw"><input class="v37input" id="v37phone" placeholder="Phone / WhatsApp"><input class="v37input" id="v37ig" placeholder="Instagram @username"><input class="v37input" id="v37desc" placeholder="What do you sell? Menu, prices, offer">'+
+  '<button class="v37btn2" id="v37add" style="width:100%;padding:15px">Add business free</button><button class="v37ghost" id="v37plans" style="width:100%">See promotion plans 49 / 99 / 199 zł</button></div>');
+  panel.querySelector('#v37plans').onclick=plans;
+  panel.querySelector('#v37add').onclick=()=>{
+   const name=panel.querySelector('#v37name').value.trim();if(!name)return toast('Write business name');
+   businesses.unshift([name,'🏪',panel.querySelector('#v37desc').value||'Business on Social',panel.querySelector('#v37addr').value||'Warsaw',panel.querySelector('#v37cat').value,0]);
+   localStorage.setItem('social_businesses',JSON.stringify(businesses));toast('Business added to Social Map 🗺️');render('All','');
+  };
+ }
+ function plans(){
+  const plans=[
+   ['Free','0 zł',['Business on Social Map','Photos, hours, phone','Directions, call, message','Instagram link']],
+   ['Featured','49 zł',['First month trial','⭐ Featured pin on map','Higher in Discover and Shop','1 sponsored story']],
+   ['Growth','99 zł',['⭐ Featured all month','Sponsored post + story','Higher than free businesses','Monthly views report']],
+   ['Premium','199 zł',['Top of map and Discover','Reel made for your business','Sponsored post, story, live mention','Tickets / offers in Shop']]
+  ];
+  shell('Plans','<div class="v37grid">'+plans.map((p,i)=>'<div class="v37plan '+(i===2?'hot':'')+'"><b>'+p[0]+'</b><div class="v37price">'+p[1]+'<span style="font-size:14px;color:#aaa"> /month</span></div><ul>'+p[2].map(x=>'<li>'+x+'</li>').join('')+'</ul><button class="v37btn2" data-plan="'+p[0]+' '+p[1]+'" style="width:100%">Choose '+p[0]+'</button></div>').join('')+'</div><p style="color:#777;font-size:13px">Payment by BLIK, card, Apple Pay when Stripe/BLIK is connected. For now owner can pay Wayne directly and get featured manually.</p>');
+  panel.querySelectorAll('[data-plan]').forEach(b=>b.onclick=()=>toast('Selected '+b.dataset.plan+' · message Wayne to activate'));
+ }
+ btn.onclick=()=>{render('All','');panel.classList.add('open')};
+ window.openSocialMap=()=>{render('All','');panel.classList.add('open')};
+ console.log('Social v37 Map + Businesses loaded');
+})();
+
+// ===== Social v38 Notifications + Badges =====
+(function(){
+ if(window.__socialV38)return;window.__socialV38=true;
+ const css=document.createElement('style');css.textContent=`
+ #v38btn{position:fixed;right:16px;top:118px;z-index:10025;background:#111;color:#fff;border:1px solid #333;padding:12px 16px;border-radius:999px;font-weight:900;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+ #v38badge{background:#ff2e4d;color:#fff;border-radius:999px;padding:2px 8px;margin-left:6px;font-size:12px}
+ #v38{position:fixed;inset:0;z-index:10026;background:#050505;color:#fff;display:none;overflow:auto;font-family:system-ui,sans-serif}
+ #v38.open{display:block}.v38w{max-width:760px;margin:0 auto;padding:18px 16px 110px}
+ .v38t{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;background:rgba(5,5,5,.94);padding:12px 0;z-index:2}
+ .v38t h1{margin:0;font-size:28px}.v38t p{margin:4px 0 0;color:#aaa}
+ #v38x{background:#222;color:#fff;border:1px solid #333;border-radius:999px;padding:10px 16px;font-weight:800;cursor:pointer}
+ .v38tabs{display:flex;gap:8px;overflow:auto;padding:12px 0}
+ .v38tab{white-space:nowrap;background:#171717;color:#fff;border:1px solid #2b2b2b;padding:10px 15px;border-radius:999px;font-weight:800;cursor:pointer}
+ .v38tab.active{background:#fff;color:#000}
+ .v38row{display:flex;gap:12px;align-items:center;background:#141414;border:1px solid #262626;border-radius:20px;padding:15px;margin:10px 0;cursor:pointer}
+ .v38row.unread{border-color:#0095f6;background:#0b1b2a}
+ .v38av{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899);display:grid;place-items:center;font-size:22px;flex:0 0 auto}
+ .v38row b{display:block}.v38row span{color:#aaa;font-size:13px;line-height:1.4}
+ .v38dot{width:10px;height:10px;background:#0095f6;border-radius:50%;margin-left:auto;flex:0 0 auto}
+ .v38btn2{background:#0095f6;color:#fff;border:0;border-radius:12px;padding:11px 15px;font-weight:900;cursor:pointer;margin-right:8px}
+ .v38ghost{background:#262626;color:#fff;border:0;border-radius:12px;padding:11px 15px;font-weight:800;cursor:pointer}
+ `;
+ document.head.appendChild(css);
+ const btn=document.createElement('button');btn.id='v38btn';document.body.appendChild(btn);
+ const panel=document.createElement('div');panel.id='v38';document.body.appendChild(panel);
+ const toast=m=>window.socialToast?socialToast(m):alert(m);
+ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const seed=[
+  ['❤️','Reactions','Someone reacted 🔥 Fire to your post','Reactions',1],
+  ['💬','Comments','New comment: Building Social 🔥','Comments',1],
+  ['👥','Followers','@social started following you','Followers',1],
+  ['✉️','Messages','New private message','Messages',1],
+  ['🔴','Live','Social Live is live now','Live',0],
+  ['🔁','Shares','Your post was reposted','Shares',0],
+  ['🔖','Saves','Your reel was saved','Shares',0],
+  ['🛍️','Shop','New ticket offer near Warsaw','Shop',0],
+  ['🗺️','Business','A business viewed your Social Map page','Business',0]
+ ];
+ let notes=JSON.parse(localStorage.getItem('social_notifications')||'null');
+ if(!notes){notes=seed.map((x,i)=>({icon:x[0],title:x[1],text:x[2],cat:x[3],unread:!!x[4],at:Date.now()-i*3600000}));save()}
+ function save(){localStorage.setItem('social_notifications',JSON.stringify(notes));updateBadge()}
+ function unread(){return notes.filter(n=>n.unread).length}
+ function updateBadge(){btn.innerHTML='🔔 Alerts'+(unread()?'<span id="v38badge">'+unread()+'</span>':'')}
+ window.socialNotify=function(icon,title,text,cat){
+  notes.unshift({icon:icon||'🔔',title:title||'Social',text:text||'',cat:cat||'All',unread:true,at:Date.now()});
+  notes=notes.slice(0,100);save();toast(icon+' '+title);
+ };
+ function ago(t){const m=Math.max(1,Math.round((Date.now()-t)/60000));return m<60?m+'m ago':m<1440?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'}
+ function render(tab){
+  tab=tab||'All';
+  const tabs=['All','Reactions','Comments','Followers','Messages','Live','Shares','Shop','Business'];
+  const list=notes.filter(n=>tab==='All'||n.cat===tab);
+  panel.innerHTML='<div class="v38w"><div class="v38t"><div><h1>🔔 Notifications</h1><p>'+unread()+' unread · reactions, comments, follows, messages, live</p></div><button id="v38x">Close ✕</button></div>'+
+  '<div class="v38tabs">'+tabs.map(t=>'<button class="v38tab '+(t===tab?'active':'')+'" data-t="'+t+'">'+t+'</button>').join('')+'</div>'+
+  '<div style="margin:8px 0 14px"><button class="v38btn2" id="v38read">Mark all read</button><button class="v38ghost" id="v38test">Send test notification</button><button class="v38ghost" id="v38push">Enable push</button></div>'+
+  (list.length?list.map((n,i)=>'<div class="v38row '+(n.unread?'unread':'')+'" data-i="'+notes.indexOf(n)+'"><div class="v38av">'+n.icon+'</div><div><b>'+esc(n.title)+'</b><span>'+esc(n.text)+' · '+ago(n.at)+'</span></div>'+(n.unread?'<div class="v38dot"></div>':'')+'</div>').join(''):'<div class="v38row"><div><b>No notifications here</b><span>New activity will appear here.</span></div></div>')+'</div>';
+  panel.querySelector('#v38x').onclick=()=>panel.classList.remove('open');
+  panel.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>render(b.dataset.t));
+  panel.querySelectorAll('.v38row[data-i]').forEach(r=>r.onclick=()=>{notes[+r.dataset.i].unread=false;save();render(tab);toast('Opening notification')});
+  panel.querySelector('#v38read').onclick=()=>{notes.forEach(n=>n.unread=false);save();render(tab);toast('All caught up ✅')};
+  panel.querySelector('#v38test').onclick=()=>{window.socialNotify('🔥','Reactions','Someone reacted 🔥 Fire to your reel','Reactions');render(tab)};
+  panel.querySelector('#v38push').onclick=async()=>{
+   if(!('Notification' in window))return toast('Push not supported in this browser');
+   const p=await Notification.requestPermission();
+   toast(p==='granted'?'Push notifications ON 🔔':'Push blocked in browser settings');
+   if(p==='granted')new Notification('Social',{body:'Notifications are on 🔥'});
+  };
+ }
+ btn.onclick=()=>{render('All');panel.classList.add('open')};
+ updateBadge();
+ // Demo: new notification after 25 seconds if user stays
+ setTimeout(()=>window.socialNotify('👥','Followers','Someone viewed your profile','Followers'),25000);
+ console.log('Social v38 Notifications loaded');
+})();
+
+</script>
+
+<!-- Social v40 Real Live -->
+<style>
+#slive{position:fixed;inset:0;background:#000;z-index:10000;color:#fff;display:none;font-family:system-ui}
+#slive.open{display:block}#slive video.main{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:radial-gradient(circle at 50% 30%,#3b0764,#000)}
+.sl-top{position:absolute;top:0;left:0;right:0;padding:14px;display:flex;gap:8px;align-items:center;background:linear-gradient(#000c,transparent)}
+.sl-host{display:flex;gap:8px;align-items:center;background:#0008;padding:6px 10px 6px 6px;border-radius:999px}.sl-av{width:36px;height:36px;border-radius:50%;background:linear-gradient(45deg,#ff2e4d,#ff8a00);display:grid;place-items:center;font-weight:900}
+.sl-badge{background:#ff2e4d;padding:5px 9px;border-radius:7px;font-weight:900;font-size:12px;animation:slp 1.2s infinite}@keyframes slp{50%{opacity:.55}}
+.sl-pill{background:#0009;padding:7px 10px;border-radius:999px;font-size:13px}.sl-x{margin-left:auto;background:#0009;color:#fff;border:0;width:38px;height:38px;border-radius:50%;font-size:18px}
+.sl-comments{position:absolute;left:12px;bottom:92px;width:min(76%,420px);max-height:42%;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:7px;mask-image:linear-gradient(transparent,#000 18%)}
+.sl-comment{background:#0007;padding:7px 10px;border-radius:14px;width:fit-content;max-width:100%;font-size:14px}.sl-comment b{color:#ffd166}
+.sl-bottom{position:absolute;left:10px;right:10px;bottom:12px;display:flex;gap:8px;align-items:center}.sl-bottom input{flex:1;border:1px solid #fff5;background:#0009;color:#fff;border-radius:999px;padding:13px 15px}
+.sl-btn{border:0;border-radius:999px;padding:12px 15px;background:#ff2e4d;color:#fff;font-weight:900}.sl-icon{width:46px;height:46px;border-radius:50%;border:0;background:#0009;color:#fff;font-size:21px}
+.sl-reactions{position:absolute;right:12px;bottom:150px;display:flex;flex-direction:column;gap:8px}.sl-reactions button{width:44px;height:44px;border-radius:50%;border:0;background:#0008;font-size:21px}
+.sl-float{position:absolute;right:22px;bottom:170px;font-size:30px;animation:slfloat 2.6s ease-out forwards;pointer-events:none}@keyframes slfloat{to{transform:translateY(-52vh) translateX(-35px) rotate(-14deg) scale(1.5);opacity:0}}
+.sl-setup{position:absolute;inset:auto 14px 86px 14px;background:#111d;border:1px solid #fff3;border-radius:24px;padding:16px;backdrop-filter:blur(14px)}
+.sl-setup input{width:100%;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid #444;background:#000;color:#fff;margin:8px 0}
+.sl-list{position:absolute;top:72px;left:12px;right:12px;display:flex;gap:10px;overflow:auto}.sl-card{min-width:150px;background:#111d;border:1px solid #fff3;border-radius:18px;padding:12px}.sl-card button{width:100%}
+</style>
+<div id="slive"><video class="main" id="slVideo" autoplay playsinline muted></video>
+<div class="sl-top"><div class="sl-host"><div class="sl-av" id="slAv">S</div><div><b id="slHost">@social</b><div style="font-size:11px;opacity:.8" id="slTitleTop">Live</div></div></div><span class="sl-badge" id="slBadge" style="display:none">● LIVE</span><span class="sl-pill">👁 <span id="slViewers">0</span></span><span class="sl-pill" id="slTimer">00:00</span><button class="sl-x" onclick="closeSocialLive()">✕</button></div>
+<div class="sl-list" id="slList"></div><div class="sl-comments" id="slComments"></div>
+<div class="sl-reactions"><button onclick="sendLiveReaction('❤️')">❤️</button><button onclick="sendLiveReaction('🔥')">🔥</button><button onclick="sendLiveReaction('😂')">😂</button><button onclick="sendLiveReaction('👏')">👏</button><button onclick="sendLiveReaction('🚀')">🚀</button></div>
+<div class="sl-setup" id="slSetup"><h2 style="margin:0">🔴 Go Live</h2><p style="opacity:.8">Real camera stream. Viewers join with WebRTC, comments + reactions live.</p><input id="slTitle" placeholder="Live title, e.g. Building Social live 🔥"><button class="sl-btn" style="width:100%" onclick="startSocialLive()">Start Camera + Go Live</button><p id="slMsg"></p></div>
+<div class="sl-bottom"><input id="slCommentInput" placeholder="Add a comment..." onkeydown="if(event.key==='Enter')sendLiveComment()"><button class="sl-icon" onclick="sendLiveComment()">➤</button><button class="sl-icon" onclick="sendLiveReaction('❤️')">❤️</button><button class="sl-btn" id="slEnd" style="display:none" onclick="endSocialLive()">End</button></div></div>
+<script>
+(function(){
+let stream=null,room=null,hostId=null,isHost=false,pcs={},poll=null,seen=new Set(),started=0,timer=null,viewers=new Set();
+const $=id=>document.getElementById(id), cfg={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
+const myName=()=> (profiles[me.id]?.username||me.user_metadata?.username||'user');
+async function sig(type,data,receiver=null){if(!room)return;await api('/rest/v1/live_signals',{method:'POST',headers:{...headers(true),Prefer:'return=minimal'},body:JSON.stringify({room_id:room,sender_id:me.id,receiver_id:receiver,type,data:JSON.stringify(data)})}).catch(e=>console.warn(e))}
+function comment(name,text){let d=document.createElement('div');d.className='sl-comment';d.innerHTML='<b>@'+esc(name)+'</b> '+esc(text);$('slComments').appendChild(d);while($('slComments').children.length>30)$('slComments').firstChild.remove()}
+function floatReact(e){let d=document.createElement('div');d.className='sl-float';d.textContent=e;d.style.right=(18+Math.random()*45)+'px';$('slive').appendChild(d);setTimeout(()=>d.remove(),2700)}
+window.sendLiveReaction=async e=>{floatReact(e);await sig('reaction',{emoji:e,name:myName()})};
+window.sendLiveComment=async()=>{let v=$('slCommentInput').value.trim();if(!v||!room)return;$('slCommentInput').value='';comment(myName(),v);await sig('comment',{text:v,name:myName()})};
+async function makePC(peerId){
+ if(pcs[peerId])return pcs[peerId];let pc=new RTCPeerConnection(cfg);pcs[peerId]=pc;
+ if(stream)stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+ pc.ontrack=e=>{$('slVideo').srcObject=e.streams[0];$('slVideo').muted=false};
+ pc.onicecandidate=e=>{if(e.candidate)sig('ice',e.candidate,peerId)};
+ return pc;
+}
+async function pollSignals(){
+ if(!room)return;
+ let rows=await api('/rest/v1/live_signals?room_id=eq.'+room+'&select=*&order=created_at.asc&limit=500',{headers:headers(true)}).catch(()=>[]);
+ for(let r of rows){if(seen.has(r.id)||r.sender_id===me.id)continue;seen.add(r.id);let d;try{d=JSON.parse(r.data)}catch(e){continue}
+  if(r.type==='comment')comment(d.name,d.text);
+  else if(r.type==='reaction')floatReact(d.emoji);
+  else if(r.type==='join'&&isHost){viewers.add(r.sender_id);$('slViewers').textContent=viewers.size;comment(d.name,'joined 👋');let pc=await makePC(r.sender_id);let offer=await pc.createOffer();await pc.setLocalDescription(offer);await sig('offer',offer,r.sender_id)}
+  else if(r.type==='offer'&&r.receiver_id===me.id){let pc=await makePC(r.sender_id);await pc.setRemoteDescription(d);let ans=await pc.createAnswer();await pc.setLocalDescription(ans);await sig('answer',ans,r.sender_id)}
+  else if(r.type==='answer'&&r.receiver_id===me.id){await pcs[r.sender_id]?.setRemoteDescription(d)}
+  else if(r.type==='ice'&&r.receiver_id===me.id){try{await pcs[r.sender_id]?.addIceCandidate(d)}catch(e){}}
+  else if(r.type==='end'){comment('social','Live ended');$('slBadge').style.display='none'}
+ }
+}
+function beginUI(title,host){$('slSetup').style.display='none';$('slList').style.display='none';$('slBadge').style.display='block';$('slEnd').style.display=isHost?'block':'none';$('slTitleTop').textContent=title;$('slHost').textContent='@'+host;$('slAv').textContent=host[0].toUpperCase();started=Date.now();clearInterval(timer);timer=setInterval(()=>{let s=Math.floor((Date.now()-started)/1000);$('slTimer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},1000);clearInterval(poll);poll=setInterval(pollSignals,1200);pollSignals()}
+window.startSocialLive=async()=>{
+ try{$('slMsg').textContent='Starting camera...';stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:true});$('slVideo').srcObject=stream;$('slVideo').muted=true;
+ let title=$('slTitle').value.trim()||'Live on Social';
+ let rows=await api('/rest/v1/live_rooms',{method:'POST',headers:{...headers(true),Prefer:'return=representation'},body:JSON.stringify({user_id:me.id,title,is_live:true})});
+ room=rows[0].id;hostId=me.id;isHost=true;seen=new Set();beginUI(title,myName());comment(myName(),'is live 🔴');
+ }catch(e){$('slMsg').textContent=e.message+' — if live_signals table missing, run the SQL file.'}
+};
+window.joinSocialLive=async(id,title,host,uid)=>{room=id;hostId=uid;isHost=false;seen=new Set();beginUI(title,host);await sig('join',{name:myName()},uid);comment(myName(),'joined 👋')};
+async function loadList(){
+ try{let rows=await api('/rest/v1/live_rooms?select=*&is_live=eq.true&order=created_at.desc',{headers:headers(true)});
+ $('slList').innerHTML=rows.length?rows.map(r=>{let u=profiles[r.user_id]||{};return `<div class="sl-card"><span class="sl-badge">● LIVE</span><h4>${esc(r.title)}</h4><p>@${esc(u.username||'user')}</p><button class="sl-btn" onclick="joinSocialLive('${r.id}','${esc(r.title).replace(/'/g,"")}','${esc(u.username||'user')}','${r.user_id}')">Join Live</button></div>`}).join(''):'<div class="sl-card">Nobody live yet. Be first 🔴</div>';
+ }catch(e){$('slList').innerHTML='<div class="sl-card">Run live SQL first</div>'}
+}
+window.openSocialLive=()=>{$('slive').classList.add('open');$('slSetup').style.display='block';$('slList').style.display='flex';loadList()};
+window.endSocialLive=async()=>{await sig('end',{});if(room&&isHost)await api('/rest/v1/live_rooms?id=eq.'+room,{method:'PATCH',headers:headers(true),body:JSON.stringify({is_live:false})}).catch(()=>{});closeSocialLive()};
+window.closeSocialLive=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;Object.values(pcs).forEach(p=>p.close());pcs={};clearInterval(poll);clearInterval(timer);room=null;$('slive').classList.remove('open')};
+const prevShow=window.showPage;
+window.showPage=function(id){if(id==='live'){openSocialLive();return}return prevShow&&prevShow(id)};
+document.addEventListener('click',e=>{let b=e.target.closest('button');if(b&&/Live/.test(b.textContent)&&b.textContent.length<30&&!$('slive').contains(b)){setTimeout(()=>{if(!$('slive').classList.contains('open'))openSocialLive()},50)}},true);
+console.log('Social v40 Real Live loaded');
+})();
+</script>
+
+<!-- Social v42 UI fix -->
+<style>
+#installModal.hidden{display:none!important}
+#v28btn,#v31btn,#v32btn,#v34btn,#v35btn,#v36nbtn,#v37btn,#v38btn,#vfbar button,#v29bar button,#installBox button{width:auto!important;margin:0!important}
+#v27bar{top:10px}
+body.social-logged-out #v27bar,body.social-logged-out #v28btn,body.social-logged-out #v29bar,body.social-logged-out #vfbar,body.social-logged-out #v31btn,body.social-logged-out #v32btn,body.social-logged-out #v34btn,body.social-logged-out #v35btn,body.social-logged-out #v36nbtn,body.social-logged-out #v37btn,body.social-logged-out #v38btn{display:none!important}
+@media(min-width:700px){#v31btn{left:calc(50% - 330px)}#v35btn{left:calc(50% - 330px)}#v36nbtn{left:calc(50% - 330px)}#vfbar{left:calc(50% - 330px)}#v32btn{right:calc(50% - 330px)}#v38btn{right:calc(50% - 330px)}#v37btn{right:calc(50% - 330px)}#v28btn{right:calc(50% - 330px)}}
+</style>
+<script>
+setInterval(()=>{let a=document.getElementById('auth');document.body.classList.toggle('social-logged-out',!!a&&!a.classList.contains('hidden'))},300);
+console.log('Social v42 UI fix loaded');
+</script>
+</body></html>
