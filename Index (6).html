@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Social — Wayne Karimazondo</title>
+<meta name="description" content="Wayne Karimazondo is the builder of Social, a social super-app. Student at Vistula University in Poland, based in Warsaw.">
+<meta name="theme-color" content="#050505">
+<link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#050505;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.top{position:sticky;top:0;z-index:3;background:rgba(5,5,5,.94);backdrop-filter:blur(14px);padding:16px;border-bottom:1px solid #222;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:32px;font-weight:900}.logo span{background:linear-gradient(90deg,#7c3aed,#ec4899,#f59e0b);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:#aaa;font-size:13px}
+.wrap{max-width:560px;margin:0 auto;padding:18px 12px 130px}
+.card{background:#111;border:1px solid #262626;border-radius:24px;padding:20px;margin:16px 0}
+input{width:100%;background:#1c1c1c;color:#fff;border:1px solid #333;border-radius:14px;padding:14px 16px;font-size:16px;margin:7px 0}
+button.main{width:100%;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff;border:0;border-radius:14px;padding:15px;font-weight:900;font-size:16px;cursor:pointer;margin-top:8px}
+.post{background:#111;border:1px solid #262626;border-radius:24px;overflow:hidden;margin:16px 0}
+.head{display:flex;gap:10px;align-items:center;padding:13px}.av{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899);display:grid;place-items:center;font-weight:900}
+.media{height:430px;display:grid;place-items:center;font-size:80px;background:linear-gradient(135deg,#312e81,#be185d,#f59e0b)}
+.media2{background:linear-gradient(135deg,#065f46,#06b6d4,#7c3aed)}
+.cap{padding:13px;line-height:1.45}.cap span{color:#aaa}
+#home{display:none}
+</style>
+</head>
+<body>
+<header class="top"><div><div class="logo"><span>Social</span></div><div class="sub">Wayne Karimazondo · Building Social · Warsaw</div></div><div style="font-size:26px">S</div></header>
+
+<main class="wrap">
+<section id="login" class="card">
+<h1>Log in to Social</h1>
+<p style="color:#aaa">Home, Reels, Stories, Live, Shop, AI, Games, Long Videos, Map.</p>
+<input id="email" type="email" placeholder="Email" autocomplete="email">
+<input id="password" type="password" placeholder="Password" autocomplete="current-password">
+<button class="main" id="loginBtn">Log in</button>
+<button class="main" id="guestBtn" style="background:#262626">Continue as guest</button>
+<p style="color:#777;font-size:13px">Connect Supabase keys in this file to make login real for all users.</p>
+</section>
+
+<section id="home">
+<article class="post"><div class="head"><div class="av">W</div><div><b>wayneedwfy</b><div class="sub">Warsaw · Building Social</div></div></div><div class="media">🔥</div><div class="cap"><b>wayneedwfy</b> Social upgraded. Search, Discover, Stories, Live, Reels, Shop, AI, Games, Map, Notifications. <span>#Social</span></div></article>
+<article class="post"><div class="head"><div class="av">S</div><div><b>social</b><div class="sub">Reels · Shop · AI · Games</div></div></div><div class="media media2">🎬</div><div class="cap"><b>social</b> Double-tap, react, comment, repost, share, save.</div></article>
+</section>
+</main>
+
+<script>
+function enter(){document.getElementById('login').style.display='none';document.getElementById('home').style.display='block';window.scrollTo(0,0)}
+document.getElementById('loginBtn').onclick=enter;
+document.getElementById('guestBtn').onclick=enter;
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
+</script>
+<script src="social-final.js"></script>
+</body>
+</html>
